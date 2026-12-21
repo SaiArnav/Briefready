@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -6,7 +6,7 @@
   <title>BriefReady — Clarity Before Commitment</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;0,9..144,900;1,9..144,600&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -30,12 +30,17 @@
   <main class="workspace">
     <section class="intro strip">
       <div>
-        <p class="eyebrow">Pre-quote clarity for freelancers & agencies</p>
-        <h1>See what's <span class="gold">confirmed</span>, what's unclear, and what's missing — before you commit.</h1>
-        <p class="lede">Paste a client request. BriefReady extracts requirements, labels each as <strong>Confirmed</strong>, <strong>Unclear</strong>, or <strong>Missing</strong>, links every point to source evidence, and drafts the questions to ask. It never guesses.</p>
+        <p class="eyebrow">Exhibit A · Pre-quote clarity for freelancers & agencies</p>
+        <h1>The sentence is <em>not</em> the project.</h1>
+        <p class="lede">One vague client message can hide three completely different projects. Paste it in — BriefReady separates what was <strong>actually said</strong> from what is still unknown, stamps every point with its evidence, and drafts the questions to ask. <strong>It never guesses.</strong></p>
       </div>
       <div class="intro-right">
-        <div class="rule-note"><span class="dot"></span><span><strong>Core rule:</strong> unknowns stay “To Be Confirmed”. A human approves before anything is final.</span></div>
+        <div class="verdict-card" aria-hidden="true">
+          <div class="verdict-row"><span class="stamp stamp-ok">Confirmed</span><span>quoted from the client</span></div>
+          <div class="verdict-row"><span class="stamp stamp-warn">Unclear</span><span>vague, conditional, conflicting</span></div>
+          <div class="verdict-row"><span class="stamp stamp-bad">Missing</span><span>never decided — ask, don't assume</span></div>
+          <p class="verdict-note">Core rule: unknowns stay “To Be Confirmed”. A human approves before anything is final.</p>
+        </div>
       </div>
     </section>
 
@@ -175,6 +180,7 @@
               <button class="btn ghost" id="btnExportMd" disabled>Export Markdown</button>
               <button class="btn ghost" id="btnExportPdf" disabled>Export PDF</button>
               <button class="btn ghost" id="btnExportDocx" disabled>Export DOCX</button>
+              <button class="btn ghost" id="btnExportSnapshot" disabled>Download snapshot JSON</button>
             </div>
           </div>
 

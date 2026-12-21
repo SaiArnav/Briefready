@@ -154,7 +154,7 @@ function domainChecklist(domain){
 function universalChecklist(){
   return [
     {label:'Number of pages', key:'pages', test:s=>has(s,[/\b\d+\s*pages?\b/,/pages?/])},
-    {label:'Budget', key:'budget', test:s=>has(s,[/budget/,/rs\.?/,/?/,/\$/,/\b\d+\s*k\b/])},
+    {label:'Budget', key:'budget', test:s=>has(s,[/budget/,/rs\.?/,/\?/,/\$/,/\b\d+\s*k\b/])},
     {label:'Deadline / launch date', key:'deadline', test:s=>has(s,[/deadline/,/launch/,/by\s+\d/,/jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/,/week|month|day/])},
     {label:'Who gives photos/text', key:'content', test:s=>has(s,[/content/,/photo/,/text/,/copy/,/images?/])},
     {label:'Approval contact / who decides', key:'approval', test:s=>has(s,[/approve/,/approval/,/contact person/,/decision/])}

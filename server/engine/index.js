@@ -106,7 +106,7 @@ function analyze(sourceText, meta={}){
     if (profileMod) {
       const base = profileMod.buildProfileQuestions(profile, items, contradictions, vagueFlags);
       // 3 layers in order, de-duped. General+General => universal only.
-      const merged = profileMod.mergeProfileQuestions([], base.profileLayer||[]);
+      const merged = profileMod.mergeProfileQuestions(qres.questions||[], base.profileLayer||[]);
       const checklist = profileMod.buildChecklist(source, profile.domain);
       // Make domain checklist items appear as Missing only for selected domain when absent
       for (const c of checklist) {

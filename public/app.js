@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
   const $ = (id) => document.getElementById(id);
   const state = { briefId: null, brief: null, result: null, selectedItemId: null, snapshotLoaded: null, activeTab: 'all', role:'general', domain:'general' };
 
@@ -191,9 +191,11 @@
     $('btnRunGate').disabled = false;
     $('btnApprove').disabled = false;
     $('btnCopyMsg').disabled = !(r.message);
-    $('btnExportMd').disabled = !state.briefId;
-    $('btnExportPdf').disabled = !state.briefId;
-    $('btnExportDocx').disabled = !state.briefId;
+    const approved = r.status === 'approved';
+    $('btnExportMd').disabled = !approved;
+    $('btnExportPdf').disabled = !approved;
+    $('btnExportDocx').disabled = !approved;
+    if ($('btnExportSnapshot')) $('btnExportSnapshot').disabled = !approved;
     $('btnScopeCheck').disabled = false;
     $('approveStatus').textContent = r.status === 'approved' ? `Approved ${r.approvedAt? new Date(r.approvedAt).toLocaleString():''}` : 'Not approved yet.';
   }
@@ -369,7 +371,7 @@
       if (!data.ok) throw new Error(data.error||'Approve failed');
       state.brief = data.brief; state.result.status='approved'; state.result.approvedAt=data.brief.approvedAt; state.result.approvedSnapshot=data.snapshot;
       $('approveStatus').textContent = `Approved ${new Date(data.brief.approvedAt).toLocaleString()}. Baseline snapshot saved.`;
-      renderSource(state.result, state.selectedItemId);
+      renderAll();
     } catch(e){ alert(e.message); }
   });
 
@@ -388,7 +390,7 @@
       const blob = await res.blob();
       const cd = res.headers.get('Content-Disposition') || '';
       const m = cd.match(/filename="?([^";]+)"?/i);
-      const name = m ? m[1] : `briefready-${state.briefId}.${format==='pdf'?'html':format==='docx'?'doc':'md'}`;
+      const name = m ? m[1] : `briefready-${state.briefId}.${format}`;
       const a = document.createElement('a');
       const href = URL.createObjectURL(blob);
       a.href = href; a.download = name;
@@ -401,6 +403,7 @@
   $('btnExportMd').addEventListener('click', ()=>downloadExport('md'));
   $('btnExportPdf').addEventListener('click', ()=>downloadExport('pdf'));
   $('btnExportDocx').addEventListener('click', ()=>downloadExport('docx'));
+  if ($('btnExportSnapshot')) $('btnExportSnapshot').addEventListener('click', ()=>downloadExport('json'));
 
   $('btnCopyMsg').addEventListener('click', async () => {
     const msg = $('messageBox').value;
