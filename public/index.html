@@ -1,0 +1,219 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BriefReady — Clarity Before Commitment</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="page-bg"></div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M6 4h7a4 4 0 010 8H6V4z" stroke="#c9a86c" stroke-width="1.6"/><path d="M6 12h8a4 4 0 010 8H6v-8z" stroke="#e6dccf" stroke-width="1.6"/><path d="M9 7h3M9 15h4" stroke="#c9a86c" stroke-width="1.2" stroke-linecap="round"/></svg>
+      </div>
+      <div>
+        <div class="name">BriefReady</div>
+        <div class="tag">Clarity Before Commitment.</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill muted-pill" id="enginePill">Rule-based engine · evidence verified by code</span>
+      <button class="btn ghost" id="btnNew">New brief</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="intro strip">
+      <div>
+        <p class="eyebrow">Pre-quote clarity for freelancers & agencies</p>
+        <h1>See what's <span class="gold">confirmed</span>, what's unclear, and what's missing — before you commit.</h1>
+        <p class="lede">Paste a client request. BriefReady extracts requirements, labels each as <strong>Confirmed</strong>, <strong>Unclear</strong>, or <strong>Missing</strong>, links every point to source evidence, and drafts the questions to ask. It never guesses.</p>
+      </div>
+      <div class="intro-right">
+        <div class="rule-note"><span class="dot"></span><span><strong>Core rule:</strong> unknowns stay “To Be Confirmed”. A human approves before anything is final.</span></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <!-- LEFT: Input -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-num">01</div>
+          <div>
+            <h2>Client request</h2>
+            <p>Paste text or upload a .txt, .pdf or .docx (max 10 MB / 30 pages).</p>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="profile-row">
+            <div class="profile-field">
+              <label class="field-label" for="roleSelect">I am a...</label>
+              <input id="roleSearch" class="input select-search-input" type="text" placeholder="Search role..." autocomplete="off">
+              <select id="roleSelect" class="input select-input">
+                <option value="general">General</option>
+                <option value="freelancer">Freelancer</option>
+                <option value="developer">Developer</option>
+                <option value="agency">Agency</option>
+                <option value="small_team">Small Team</option>
+                <option value="client_owner">Client / Business Owner</option>
+              </select>
+            </div>
+            <div class="profile-field">
+              <label class="field-label" for="domainSelect">Client business type</label>
+              <input id="domainSearch" class="input select-search-input" type="text" placeholder="Search business type..." autocomplete="off">
+              <select id="domainSelect" class="input select-input">
+                <option value="general">General</option>
+                <option value="restaurant">Restaurant / Cafe / Bakery</option>
+                <option value="clinic">Clinic / Healthcare</option>
+                <option value="ecommerce">E-commerce / Shop</option>
+                <option value="portfolio">Portfolio</option>
+                <option value="education">Education</option>
+                <option value="real_estate">Real Estate</option>
+                <option value="salon">Salon / Spa</option>
+                <option value="gym">Gym / Fitness</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+          </div>
+          <div id="giveUsBlock" class="subcard giveus-block">
+            <div class="subcard-head"><h3>What to give us</h3><span class="muted small">Click a missing item to add it to your message</span></div>
+            <div id="giveUsList" class="giveus-list muted small">Select a business type to see helpful prompts.</div>
+          </div>
+          <label class="field-label" for="sourceText">Request text <span class="muted">(treated as untrusted data)</span></label>
+          <textarea id="sourceText" class="input textarea" placeholder="Paste the client's message here…&#10;&#10;Example: Hi, I need a website for my restaurant. Maybe 5 pages. I want online ordering and a menu. No online payments for now. Can you make it look modern and simple? Launch next month. Budget is flexible. Thanks, Priya"></textarea>
+          <div class="input-row">
+            <div class="file-wrap">
+              <input type="file" id="fileInput" accept=".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+              <label for="fileInput" class="btn secondary" id="fileLabel">Upload file</label>
+              <span class="file-name" id="fileName">No file chosen</span>
+            </div>
+            <div class="input-actions">
+              <button class="btn ghost" id="btnClear">Clear</button>
+              <button class="btn primary" id="btnAnalyze" disabled>Analyse request</button>
+            </div>
+          </div>
+          <div id="inputError" class="alert error hidden"></div>
+          <div class="samples">
+            <span class="muted">Try a sample:</span>
+            <button class="link-btn" data-sample="priya">Ravi/Priya</button>
+            <button class="link-btn" data-sample="contradiction">Contradiction</button>
+            <button class="link-btn" data-sample="vague">Vague brief</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MIDDLE: Analysis -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-num">02</div>
+          <div>
+            <h2>Analysis</h2>
+            <p>Every point backed by evidence from the source.</p>
+          </div>
+          <div class="panel-head-right" id="summaryPills"></div>
+        </div>
+        <div class="panel-body">
+          <div id="analysisEmpty" class="empty-state">
+            <div class="empty-icon">◎</div>
+            <p>No analysis yet. Paste a request and click <strong>Analyse request</strong>.</p>
+          </div>
+          <div id="analysisLoading" class="empty-state hidden"><div class="spinner"></div><p>Analysing request and verifying evidence…</p></div>
+          <div id="analysisResults" class="hidden">
+            <div class="tabs" id="statusTabs">
+              <button class="tab active" data-tab="all">All <span class="count" id="cAll">0</span></button>
+              <button class="tab" data-tab="Confirmed">Confirmed <span class="count ok" id="cConfirmed">0</span></button>
+              <button class="tab" data-tab="Unclear">Unclear <span class="count warn" id="cUnclear">0</span></button>
+              <button class="tab" data-tab="Missing">Missing <span class="count bad" id="cMissing">0</span></button>
+              <button class="tab" data-tab="contradictions">Conflicts <span class="count bad" id="cContra">0</span></button>
+            </div>
+            <div id="itemsList" class="items-list"></div>
+            <div id="contradictionsBlock" class="hidden"></div>
+            <div id="vagueBlock" class="vague-block hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Brief / actions -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-num">03</div>
+          <div>
+            <h2>Brief & actions</h2>
+            <p>Review, edit, approve, then export or check scope.</p>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="subcard">
+            <div class="subcard-head"><h3>Client questions</h3><button class="btn tiny ghost" id="btnCopyMsg" disabled>Copy message</button></div>
+            <div id="questionsList" class="questions-list muted">Questions will appear here after analysis.</div>
+            <details class="message-details">
+              <summary>Client message (copyable)</summary>
+              <textarea id="messageBox" class="input textarea small" readonly placeholder="Message will appear here…"></textarea>
+            </details>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-head"><h3>Quote readiness gate</h3><button class="btn tiny secondary" id="btnRunGate" disabled>Check gate</button></div>
+            <p class="muted small">Blocks pricing until safe. Deterministic rules (R1 budget, R2 deadline, R3 priced deliverables). Enter prices for confirmed deliverables below.</p>
+            <div id="gatePrices" class="gate-prices"></div>
+            <div id="gateResult" class="gate-result muted">Not evaluated yet.</div>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-head"><h3>Approve & export</h3></div>
+            <p class="muted small">Nothing exports as final before approval. Approving saves a Baseline Snapshot (embedded in export for re-import).</p>
+            <div class="btn-row">
+              <button class="btn secondary" id="btnApprove" disabled>Approve brief</button>
+              <span id="approveStatus" class="muted small"></span>
+            </div>
+            <div class="btn-row">
+              <button class="btn ghost" id="btnExportMd" disabled>Export Markdown</button>
+              <button class="btn ghost" id="btnExportPdf" disabled>Export PDF</button>
+              <button class="btn ghost" id="btnExportDocx" disabled>Export DOCX</button>
+            </div>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-head"><h3>Scope creep check</h3></div>
+            <p class="muted small">Compare a new client request against the approved baseline snapshot.</p>
+            <textarea id="scopeNewText" class="input textarea small" placeholder="Paste the NEW client message to compare against the approved baseline…"></textarea>
+            <div class="btn-row">
+              <label class="btn tiny ghost file-inline">Load snapshot JSON<input type="file" id="snapshotFile" accept=".json,application/json" hidden></label>
+              <button class="btn tiny secondary" id="btnScopeCheck" disabled>Check for scope creep</button>
+            </div>
+            <div id="scopeStatus" class="muted small"></div>
+            <div id="scopeResult"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Detail drawer / evidence -->
+    <section class="panel full" id="evidencePanel">
+      <div class="panel-head">
+        <div class="panel-num">◎</div>
+        <div>
+          <h2>Source evidence</h2>
+          <p>Click any item to see its exact quote highlighted in the original request. Unverified evidence can never be Confirmed.</p>
+        </div>
+        <div class="panel-head-right"><span class="muted small" id="evidenceMeta"></span></div>
+      </div>
+      <div class="panel-body">
+        <div id="sourcePreview" class="source-preview muted">Original request will appear here after analysis.</div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>BriefReady · rule-based deterministic engine · evidence verified by code · no external AI API.</div>
+      <div class="muted">Never guess. Always clarify. Human approval required before commitment.</div>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
