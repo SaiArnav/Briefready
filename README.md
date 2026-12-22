@@ -47,9 +47,6 @@ Open http://localhost:3000
 - Storage is a local JSON file (`data/store.json`) for demo; snapshot is also embedded in exports so scope checks survive resets.
 - Not built (by design): email/chat import, payments, project tracking, multi-user accounts, price estimation.
 
-## AI assistance disclosure
-Claude (Anthropic), ChatGPT (OpenAI) and Muse (Meta AI) were used for drafting/review and code assistance. The team reviewed and tested the output. No client data was used; examples are illustrative.
-
 ## Project structure
 - `server/index.js` — Express API + static serving
 - `server/engine/` — parse, extract/classify, evidence verifier, contradictions, questions, gate, scope creep, definition-of-done
