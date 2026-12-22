@@ -1,6 +1,278 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const state = { briefId: null, brief: null, result: null, selectedItemId: null, snapshotLoaded: null, activeTab: 'all', role:'general', domain:'general' };
+  /* ---------- Profile accounts ---------- */
+  const authState = { token: localStorage.getItem('briefready_token') || '', user: null, mode: 'login', role: 'freelancer', profileRole: 'freelancer' };
+  async function apiFetch(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (authState.token) headers.Authorization = 'Bearer ' + authState.token;
+    const res = await window.fetch(url, { ...options, headers });
+    if (res.status === 401 && !String(url).includes('/api/auth/')) {
+      setUser(null);
+      showAuth();
+    }
+    return res;
+  }
+  function setUser(user, token) {
+    authState.user = user;
+    if (token !== undefined) {
+      authState.token = token || '';
+      if (token) localStorage.setItem('briefready_token', token);
+      else localStorage.removeItem('briefready_token');
+    }
+    state.role = user ? user.role : 'general';
+    $('userName').textContent = user ? user.name : 'Guest';
+    $('userRole').textContent = user ? user.roleLabel : 'Not logged in';
+    $('userAvatar').textContent = user ? user.name.trim().charAt(0).toUpperCase() : '?';
+    document.body.classList.toggle('logged-in', !!user);
+  }
+  function showAuth() { $('authOverlay').classList.remove('hidden'); document.body.classList.add('auth-open'); }
+  function hideAuth() { const btn = document.activeElement && document.activeElement.id ? document.activeElement : $('authSubmit'); if (window.briefWaveFrom) window.briefWaveFrom(btn); $('authOverlay').classList.add('hidden'); document.body.classList.remove('auth-open'); }
+  function setAuthMode(mode) {
+    authState.mode = mode;
+    $('tabLogin').classList.toggle('active', mode === 'login');
+    $('tabRegister').classList.toggle('active', mode === 'register');
+    $('authNameWrap').classList.toggle('hidden', mode === 'login');
+    $('authRoleWrap').classList.toggle('hidden', mode === 'login');
+    $('authSubmit').textContent = mode === 'login' ? 'Log in →' : 'Create profile →';
+    $('authPassword').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+    $('authError').classList.add('hidden');
+  }
+  function pickRole(gridId, role, key) {
+    authState[key] = role;
+    document.querySelectorAll('#' + gridId + ' .role-card').forEach(c => c.classList.toggle('selected', c.dataset.role === role));
+  }
+  async function doAuth(payload, endpoint) {
+    const r = await window.fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const data = await r.json();
+    if (!data.ok) throw new Error(data.error || 'Something went wrong.');
+    setUser(data.user, data.token);
+    hideAuth();
+    refreshProfileOnCurrentAnalysis();
+  }
+  $('tabLogin').addEventListener('click', () => setAuthMode('login'));
+  $('tabRegister').addEventListener('click', () => setAuthMode('register'));
+  document.querySelectorAll('#roleGrid .role-card').forEach(c => c.addEventListener('click', () => pickRole('roleGrid', c.dataset.role, 'role')));
+  document.querySelectorAll('#profileRoleGrid .role-card').forEach(c => c.addEventListener('click', () => pickRole('profileRoleGrid', c.dataset.role, 'profileRole')));
+  pickRole('roleGrid', 'freelancer', 'role');
+  $('authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('authError'); err.classList.add('hidden');
+    try {
+      if (authState.mode === 'register') {
+        await doAuth({ name: $('authName').value, email: $('authEmail').value, password: $('authPassword').value, role: authState.role }, '/api/auth/register');
+      } else {
+        await doAuth({ email: $('authEmail').value, password: $('authPassword').value }, '/api/auth/login');
+      }
+    } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); $('authOverlay').querySelector('.auth-card').classList.remove('shake'); void $('authOverlay').offsetWidth; $('authOverlay').querySelector('.auth-card').classList.add('shake'); }
+  });
+  $('btnDemo').addEventListener('click', async () => {
+    try { await doAuth({ email: 'demo@briefready.app', password: 'demo1234' }, '/api/auth/login'); }
+    catch (ex) { const err = $('authError'); err.textContent = ex.message; err.classList.remove('hidden'); }
+  });
+  $('btnLogout').addEventListener('click', async () => {
+    try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch {}
+    setUser(null, '');
+    showAuth();
+  });
+  $('userChip').addEventListener('click', () => {
+    if (!authState.user) { showAuth(); return; }
+    $('profileName').value = authState.user.name;
+    pickRole('profileRoleGrid', authState.user.role, 'profileRole');
+    $('profileModal').classList.remove('hidden');
+  });
+  $('btnCloseProfile').addEventListener('click', () => $('profileModal').classList.add('hidden'));
+  $('btnSaveProfile').addEventListener('click', async () => {
+    try {
+      const r = await apiFetch('/api/auth/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('profileName').value, role: authState.profileRole }) });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'Could not save profile');
+      setUser(data.user);
+      $('profileModal').classList.add('hidden');
+      burstStamps(3);
+      refreshProfileOnCurrentAnalysis();
+    } catch (ex) { const err = $('profileError'); err.textContent = ex.message; err.classList.remove('hidden'); }
+  });
+  $('navMyBriefs').addEventListener('click', async () => {
+    $('briefsModal').classList.remove('hidden');
+    const list = $('briefsList');
+    list.innerHTML = '<p class="muted small">Loading your briefs…</p>';
+    try {
+      const r = await apiFetch('/api/briefs');
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'Could not load briefs');
+      if (!data.briefs.length) { list.innerHTML = '<p class="muted small">No briefs yet. Analyse a request and it will be saved here.</p>'; return; }
+      list.innerHTML = data.briefs.map(b => `
+        <button type="button" class="brief-row" data-id="${b.id}">
+          <span class="badge ${b.status === 'approved' ? 'Confirmed' : 'Unclear'}">${b.status}</span>
+          <span class="brief-preview">${escapeHtml(b.preview || '(no text)')}…</span>
+          <span class="muted small">${new Date(b.createdAt).toLocaleDateString()}</span>
+        </button>`).join('');
+      list.querySelectorAll('.brief-row').forEach(row => row.addEventListener('click', async () => {
+        const rr = await apiFetch('/api/brief/' + row.dataset.id);
+        const dd = await rr.json();
+        if (!dd.ok) { showError(dd.error || 'Could not open brief'); return; }
+        state.briefId = dd.brief.id; state.brief = dd.brief; state.result = dd.brief;
+        sourceText.value = dd.brief.source || '';
+        updateAnalyzeState();
+        $('briefsModal').classList.add('hidden');
+        renderAll();
+        showView('workspace');
+      }));
+    } catch (ex) { list.innerHTML = '<p class="muted small">' + escapeHtml(ex.message) + '</p>'; }
+  });
+  $('btnCloseBriefs').addEventListener('click', () => $('briefsModal').classList.add('hidden'));
+  async function initAuth() {
+    const params = new URLSearchParams(window.location.search);
+    const googleStatus = params.get('google');
+    if (params.get('token')) {
+      authState.token = params.get('token');
+      localStorage.setItem('briefready_token', authState.token);
+      const isNew = params.get('new') === '1';
+      window.history.replaceState({}, '', window.location.pathname);
+      try {
+        const r = await apiFetch('/api/auth/me');
+        const data = await r.json();
+        if (!data.ok) throw new Error('expired');
+        setUser(data.user);
+        hideAuth();
+        if (isNew) setTimeout(() => $('userChip').click(), 900); // pick a role
+        return;
+      } catch { setUser(null, ''); showAuth(); return; }
+    }
+    if (googleStatus) {
+      window.history.replaceState({}, '', window.location.pathname);
+      const messages = {
+        not_configured: 'Google login is not set up yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server (see README).',
+        cancelled: 'Google sign-in was cancelled.',
+        expired: 'Google sign-in expired. Please try again.',
+        failed: 'Google sign-in failed. Please try again or use email.',
+      };
+      setTimeout(() => { const err = $('authError'); err.textContent = messages[googleStatus] || messages.failed; err.classList.remove('hidden'); }, 400);
+    }
+    if (!authState.token) { setUser(null); showAuth(); return; }
+    try {
+      const r = await apiFetch('/api/auth/me');
+      const data = await r.json();
+      if (!data.ok) throw new Error('expired');
+      setUser(data.user);
+      hideAuthSilent();
+    } catch { setUser(null, ''); showAuth(); }
+  }
+  function hideAuthSilent() { $('authOverlay').classList.add('hidden'); document.body.classList.remove('auth-open'); }
+
+  /* ---------- Motion & interaction ---------- */
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function burstStamps(n = 14) {
+    if (reducedMotion) return;
+    const words = ['CONFIRMED', 'UNCLEAR', 'MISSING', 'EVIDENCE ✓', 'TBC'];
+    for (let i = 0; i < n; i++) {
+      const el = document.createElement('span');
+      el.className = 'burst-stamp';
+      el.textContent = words[i % words.length];
+      el.style.left = (15 + Math.random() * 70) + 'vw';
+      el.style.top = (55 + Math.random() * 30) + 'vh';
+      el.style.setProperty('--dx', (Math.random() * 260 - 130) + 'px');
+      el.style.setProperty('--dy', (-(140 + Math.random() * 220)) + 'px');
+      el.style.setProperty('--rot', (Math.random() * 50 - 25) + 'deg');
+      el.style.animationDelay = (Math.random() * 0.25) + 's';
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1900);
+    }
+  }
+  /* Success celebration: button morph + stamp slam on panel + burst */
+  function celebrate(btn, doneLabel, panelEl, stampText, stampClass) {
+    if (btn) {
+      const original = btn.dataset.label || btn.textContent;
+      btn.dataset.label = original;
+      btn.textContent = doneLabel;
+      btn.classList.add('success-morph');
+      setTimeout(() => { btn.textContent = original; btn.classList.remove('success-morph'); }, 2600);
+    }
+    if (panelEl) {
+      panelEl.querySelectorAll('.success-stamp').forEach(el => el.remove());
+      const stamp = document.createElement('div');
+      stamp.className = 'success-stamp ' + (stampClass || 'green');
+      stamp.textContent = stampText;
+      panelEl.appendChild(stamp);
+      panelEl.classList.add('beam-on');
+      setTimeout(() => panelEl.classList.remove('beam-on'), 4200);
+      setTimeout(() => stamp.classList.add('fade-out'), 3200);
+      setTimeout(() => stamp.remove(), 3900);
+    }
+    burstStamps(10);
+  }
+
+  /* ---------- Pages: Home / Workspace ---------- */
+  function showView(name) {
+    ['home', 'workspace'].forEach(v => {
+      const el = $('view-' + v);
+      if (el) el.classList.toggle('hidden', v !== name);
+    });
+    document.querySelectorAll('.nav-link[data-view]').forEach(link =>
+      link.classList.toggle('active', link.dataset.view === name));
+    if (window.location.hash !== '#' + name) history.replaceState({}, '', '#' + name);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.querySelectorAll('#view-' + name + ' .reveal').forEach(el => el.classList.add('revealed'));
+    if (window.gsap) window.gsap.set('#view-' + name + ' .panel', { clearProps: 'opacity,transform' });
+    if (window.ScrollTrigger) setTimeout(() => window.ScrollTrigger.refresh(), 80);
+  }
+  window.showView = showView;
+  document.querySelectorAll('.nav-link[data-view]').forEach(link =>
+    link.addEventListener('click', () => showView(link.dataset.view)));
+  const brandEl = document.querySelector('.brand');
+  if (brandEl) { brandEl.style.cursor = 'pointer'; brandEl.addEventListener('click', () => showView('home')); }
+
+  function initMotion() {
+    // ticker
+    const track = $('tickerTrack');
+    if (track) {
+      const chunk = 'NEVER GUESS ✦ ALWAYS CLARIFY ✦ CONFIRMED · UNCLEAR · MISSING ✦ EVIDENCE OR IT DIDN’T HAPPEN ✦ ';
+      track.textContent = chunk.repeat(6);
+    }
+    // cursor spotlight
+    if (!reducedMotion) {
+      window.addEventListener('pointermove', (e) => {
+        document.documentElement.style.setProperty('--mx', e.clientX + 'px');
+        document.documentElement.style.setProperty('--my', e.clientY + 'px');
+      }, { passive: true });
+      // verdict card tilt
+      const card = document.querySelector('.verdict-card');
+      if (card) {
+        card.addEventListener('pointermove', (e) => {
+          const r = card.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width - 0.5;
+          const y = (e.clientY - r.top) / r.height - 0.5;
+          card.style.transform = `rotate(1.2deg) perspective(900px) rotateY(${x * 4}deg) rotateX(${-y * 4}deg)`;
+        });
+        card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+      }
+      // magnetic primary buttons
+      document.querySelectorAll('.btn.primary.magnetic-none').forEach(btn => {
+        btn.addEventListener('pointermove', (e) => {
+          const r = btn.getBoundingClientRect();
+          btn.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * 0.12}px, ${(e.clientY - r.top - r.height / 2) * 0.18}px)`;
+        });
+        btn.addEventListener('pointerleave', () => { btn.style.transform = ''; });
+      });
+    }
+    // verdict stamps act as filters
+    document.querySelectorAll('.verdict-row').forEach((row, i) => {
+      row.style.cursor = 'pointer';
+      row.title = 'Click to filter the analysis';
+      row.addEventListener('click', () => {
+        const tabs = ['Confirmed', 'Unclear', 'Missing'];
+        const tab = document.querySelector(`#statusTabs .tab[data-tab="${tabs[i]}"]`);
+        showView('workspace'); if (tab) setTimeout(() => tab.click(), 120);
+      });
+    });
+    // scroll reveal
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add('revealed'); io.unobserve(en.target); } });
+    }, { threshold: 0.08 });
+    document.querySelectorAll('.panel, .strip').forEach(el => { el.classList.add('reveal'); io.observe(el); });
+  }
+
 
   const sourceText = $('sourceText');
   const fileInput = $('fileInput');
@@ -8,13 +280,11 @@
   const btnAnalyze = $('btnAnalyze');
   const btnClear = $('btnClear');
   const inputError = $('inputError');
-  const roleSelect = $('roleSelect');
   const domainSelect = $('domainSelect');
-  const roleSearch = $('roleSearch');
   const domainSearch = $('domainSearch');
   const giveUsList = $('giveUsList');
 
-  function getProfile(){ return { role: (roleSelect && roleSelect.value) || 'general', domain: (domainSelect && domainSelect.value) || 'general' }; }
+  function getProfile(){ return { role: state.role || 'general', domain: (domainSelect && domainSelect.value) || 'general' }; }
 
   function filterSelect(selectEl, query){
     const q = String(query||'').toLowerCase().trim();
@@ -28,7 +298,6 @@
     // if current selection hidden, move to first visible
     if (selectEl.selectedOptions[0] && selectEl.selectedOptions[0].hidden && firstVisible) selectEl.value = firstVisible.value;
   }
-  if (roleSearch) roleSearch.addEventListener('input', ()=> filterSelect(roleSelect, roleSearch.value));
   if (domainSearch) domainSearch.addEventListener('input', ()=> filterSelect(domainSelect, domainSearch.value));
 
   function renderGiveUs(items){
@@ -37,7 +306,7 @@
     if (!list.length) { giveUsList.innerHTML = '<span class="muted">No extra prompts for this type.</span>'; return; }
     giveUsList.innerHTML = list.map(g => `
       <button type="button" class="giveus-item ${g.present?'present':'missing'}" data-insert="${escapeHtml(g.insert||'')}" data-present="${g.present?'1':'0'}">
-        <span class="giveus-tick">${g.present ? '?' : '?'}</span>
+        <span class="giveus-tick">${g.present ? '✓' : '+'}</span>
         <span class="giveus-label">${escapeHtml(g.label)}</span>
         <span class="giveus-hint">${g.present ? 'already mentioned' : 'click to add'}</span>
       </button>`).join('');
@@ -53,7 +322,7 @@
       // update local giveUs ticks
       btn.dataset.present = '1';
       btn.classList.remove('missing'); btn.classList.add('present');
-      const tick = btn.querySelector('.giveus-tick'); if (tick) tick.textContent = '?';
+      const tick = btn.querySelector('.giveus-tick'); if (tick) tick.textContent = '✓';
       const hint = btn.querySelector('.giveus-hint'); if (hint) hint.textContent = 'already mentioned';
     }));
   }
@@ -90,14 +359,13 @@
     if (!state.briefId) { renderGiveUs(localGiveUs()); return; }
     const p = getProfile();
     try {
-      const r = await fetch(`/api/brief/${state.briefId}/profile`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(p)});
+      const r = await apiFetch(`/api/brief/${state.briefId}/profile`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(p)});
       const data = await r.json();
       if (!data.ok) throw new Error(data.error||'Could not update profile');
       state.brief = data.brief; state.result = data.brief;
       renderAll();
     } catch(e) { showError(e.message); }
   }
-  if (roleSelect) roleSelect.addEventListener('change', () => { state.role = roleSelect.value; refreshProfileOnCurrentAnalysis(); });
   if (domainSelect) domainSelect.addEventListener('change', () => { state.domain = domainSelect.value; renderGiveUs(localGiveUs()); refreshProfileOnCurrentAnalysis(); });
   // initial
   renderGiveUs(localGiveUs());
@@ -122,7 +390,7 @@
       btnAnalyze.disabled = true;
       fileName.textContent = f.name + ' (reading…)';
       const fd = new FormData(); fd.append('file', f);
-      const r = await fetch('/api/parse', { method:'POST', body: fd });
+      const r = await apiFetch('/api/parse', { method:'POST', body: fd });
       const data = await r.json();
       if (!data.ok) throw new Error(data.error || 'Could not read file.');
       sourceText.value = data.text;
@@ -140,7 +408,16 @@
     sourceText.value=''; fileInput.value=''; fileName.textContent='No file chosen'; showError(''); updateAnalyzeState();
   });
 
-  $('btnNew').addEventListener('click', () => location.reload());
+  $('btnNew').addEventListener('click', () => {
+    state.briefId = null; state.brief = null; state.result = null; state.selectedItemId = null; state.snapshotLoaded = null;
+    sourceText.value = ''; fileInput.value = ''; fileName.textContent = 'No file chosen';
+    showError(''); updateAnalyzeState(); renderGiveUs(localGiveUs());
+    $('analysisEmpty').classList.remove('hidden');
+    $('analysisLoading').classList.add('hidden');
+    $('analysisResults').classList.add('hidden');
+    showView('workspace');
+    setTimeout(() => sourceText.focus(), 350);
+  });
 
   // Samples
   const samples = {
@@ -159,13 +436,14 @@
     showError(''); setLoading(true);
     try {
       const profile = getProfile();
-      const r = await fetch('/api/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ text, meta:{type: fileInput.files[0] ? 'upload':'paste', name: fileInput.files[0]?.name || 'pasted text', role: profile.role, domain: profile.domain} }) });
+      const r = await apiFetch('/api/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ text, meta:{type: fileInput.files[0] ? 'upload':'paste', name: fileInput.files[0]?.name || 'pasted text', role: profile.role, domain: profile.domain} }) });
       const data = await r.json();
       if (!data.ok) throw new Error(data.error || 'Analysis failed.');
       state.briefId = data.id;
       state.brief = data.result;
       state.result = data.result;
       renderAll();
+      celebrate(btnAnalyze, '✓ Analysed', document.querySelectorAll('.grid .panel')[1], 'ANALYSED ✓', 'amber');
     } catch(e) {
       showError(e.message);
       state.result = null;
@@ -282,7 +560,7 @@
   async function persistBrief(){
     if (!state.briefId) return;
     try {
-      await fetch(`/api/brief/${state.briefId}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ items: state.result.items }) });
+      await apiFetch(`/api/brief/${state.briefId}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ items: state.result.items }) });
     } catch(e) { /* non-blocking */ }
   }
 
@@ -343,6 +621,9 @@
     for (const f of (gate.failed||[])) lines.push(`<div class="gate-line fail">${escapeHtml(f.rule)}: ${escapeHtml(f.reason)}</div>`);
     for (const p of (gate.passed||[])) lines.push(`<div class="gate-line pass">${escapeHtml(p.rule)}: ${escapeHtml(p.reason||'')}</div>`);
     el.innerHTML = lines.join('');
+    el.classList.remove('shake','gate-pop'); void el.offsetWidth;
+    el.classList.add(gate.status==='Ready' ? 'gate-pop' : 'shake');
+    if (gate.status==='Ready') burstStamps(5);
   }
 
   $('btnRunGate').addEventListener('click', async () => {
@@ -350,7 +631,7 @@
     const prices = {};
     document.querySelectorAll('[data-price-id]').forEach(inp => { if (inp.value !== '') prices[inp.dataset.priceId] = Number(inp.value); });
     try {
-      const r = await fetch(`/api/brief/${state.briefId}/gate`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({prices})});
+      const r = await apiFetch(`/api/brief/${state.briefId}/gate`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({prices})});
       const data = await r.json();
       if (!data.ok) throw new Error(data.error||'Gate check failed');
       state.result.gate = data.gate;
@@ -360,18 +641,18 @@
     } catch(e){ alert(e.message); }
   });
 
-  $('btnApprove').addEventListener('click', async () => {
+  $('btnApprove').addEventListener('click', async () => { if (window.briefWaveFrom) window.briefWaveFrom($('btnApprove'), [[29,92,58],[255,229,138],[184,134,47]]);
     if (!state.briefId) return;
     if (!confirm('Approve this brief? This saves a Baseline Snapshot for scope checks. You can still edit, but exports should be regenerated.')) return;
     try {
       // persist edits first
       await persistBrief();
-      const r = await fetch(`/api/brief/${state.briefId}/approve`, {method:'POST'});
+      const r = await apiFetch(`/api/brief/${state.briefId}/approve`, {method:'POST'});
       const data = await r.json();
       if (!data.ok) throw new Error(data.error||'Approve failed');
       state.brief = data.brief; state.result.status='approved'; state.result.approvedAt=data.brief.approvedAt; state.result.approvedSnapshot=data.snapshot;
-      $('approveStatus').textContent = `Approved ${new Date(data.brief.approvedAt).toLocaleString()}. Baseline snapshot saved.`;
-      renderAll();
+      $('approveStatus').textContent = `Approved ${new Date(data.brief.approvedAt).toLocaleString()}. Baseline snapshot saved.`; renderAll();
+      celebrate($('btnApprove'), '✓ Approved', document.querySelectorAll('.grid .panel')[2], 'APPROVED ✓', 'green');
     } catch(e){ alert(e.message); }
   });
 
@@ -381,7 +662,7 @@
     try {
       await persistBrief();
       const url = `/api/export/${state.briefId}?format=${encodeURIComponent(format)}`;
-      const res = await fetch(url);
+      const res = await apiFetch(url);
       if (!res.ok) {
         let msg = 'Could not export the brief.';
         try { const j = await res.json(); msg = j.error || msg; } catch {}
@@ -442,10 +723,10 @@
     try {
       let data;
       if (state.snapshotLoaded) {
-        const r = await fetch('/api/scope-check', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({snapshot: state.snapshotLoaded, text})});
+        const r = await apiFetch('/api/scope-check', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({snapshot: state.snapshotLoaded, text})});
         data = await r.json();
       } else if (state.briefId) {
-        const r = await fetch(`/api/scope-check/${state.briefId}`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text})});
+        const r = await apiFetch(`/api/scope-check/${state.briefId}`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text})});
         data = await r.json();
       } else {
         $('scopeStatus').textContent = 'No baseline available. Approve a brief first or load a snapshot JSON.'; return;
@@ -510,4 +791,20 @@
 
   // init
   updateAnalyzeState();
+
+  const heroSample = $('btnHeroSample');
+  if (heroSample) heroSample.addEventListener('click', () => {
+    const sample = document.querySelector('[data-sample="priya"]');
+    if (sample) sample.click();
+    showView('workspace');
+    setTimeout(() => { if (!btnAnalyze.disabled) btnAnalyze.click(); }, 450);
+  });
+  const heroStart = $('btnHeroStart');
+  if (heroStart) heroStart.addEventListener('click', () => {
+    showView('workspace');
+    setTimeout(() => sourceText.focus(), 450);
+  });
+  initMotion();
+  showView(window.location.hash === '#workspace' ? 'workspace' : 'home');
+  initAuth();
 })();

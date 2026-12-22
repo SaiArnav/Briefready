@@ -26,7 +26,7 @@ npm start
 Open http://localhost:3000
 
 ## How to use
-1. Paste a client request (or upload a file) and click **Analyse request**.
+1. Log in (or use the demo profile), then paste a client request (or upload a file) and click **Analyse request**.
 2. Review items (Confirmed/Unclear/Missing) and click **Show in source** to see evidence.
 3. Edit items if needed. Approve the brief to save a Baseline Snapshot.
 4. Enter prices for confirmed deliverables and run **Quote Readiness Gate** (R1-R3).
@@ -37,6 +37,8 @@ Open http://localhost:3000
 - Extraction is a deterministic rule engine, not a hosted AI model API. This keeps quotes verifiable and the product offline-capable; it is disclosed here and should be stated in the Round 2 PDF.
 - Stack is vanilla JS + Express + a local JSON store, not React/TypeScript + FastAPI + SQLite, to keep one deployable Node service.
 - Added beyond the plan: role/domain profiles (freelancer/client + business type) that tailor questions and missing-item prompts. No facts are invented by profiles.
+- Animation libraries (vendored in `public/vendor/`, no CDN dependency at runtime): GSAP 3.13 + ScrollTrigger + SplitText (gsap.com, free license) for hero/login choreography and scroll animation, and Lenis for smooth scrolling. The login/analyse/approve transition is an original vanilla-canvas re-implementation of Libraries.dev Distortion Waves (libraries.dev/waves, MIT; React/WebGL original), and the success/hover border glow is an original vanilla-CSS re-implementation of Libraries.dev Border Beam (libraries.dev/beam, MIT; React original), recoloured to the site theme. Hero/login effects are original vanilla re-implementations of Aceternity UI patterns (Spotlight, Text Generate, Card Hover spotlight, Moving Border, Grid Background, Lamp, Tracing Beam; ui.aceternity.com is React/Tailwind, so no component code was copied). All motion respects `prefers-reduced-motion` and the site works if the libraries fail to load.
+- Added beyond the plan (Round 2 plan said multi-user accounts were not being built): profile accounts with roles. Register/login with scrypt-hashed passwords and server-side session tokens; the role is chosen once on the profile (freelancer/developer/agency/small team/client owner/general) instead of per request, briefs are owned by the account, and My Briefs lists them. A demo profile is seeded for judges: demo@briefready.app / demo1234. Google sign-in is implemented (OAuth 2.0 authorization-code flow, new Google users pick their role on first login) but activates only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set - Google requires every app to register its own free OAuth client, so there is no credential-free way to offer real Google login. To enable: Google Cloud Console > APIs & Services > OAuth consent screen (External, app name BriefReady) > Credentials > Create OAuth client ID > Web application > Authorized redirect URI `<your-domain>/api/auth/google/callback` (for local dev `http://localhost:3000/api/auth/google/callback`), then set the two env vars on the host (Render: Environment tab). Until then the button explains it is not set up yet. Storage is still the local JSON store, so accounts do not survive a host disk reset - disclosed limitation.
 
 ## Notes / limitations
 - **Engine is rule-based/deterministic (no external AI API).** This is disclosed intentionally per the plan’s alignment note.

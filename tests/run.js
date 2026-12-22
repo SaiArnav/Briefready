@@ -15,7 +15,7 @@ function fetch(url, options={}){
   return new Promise((resolve, reject)=>{
     const u=new URL(url);
     const opts={hostname:u.hostname,port:u.port||3000,path:u.pathname+u.search,method:options.method||'GET',headers:options.headers||{}};
-    if(options.body){opts.headers['content-type']='application/json';opts.headers['content-length']=Buffer.byteLength(options.body);}
+    Object.assign(opts.headers, options.headers||{}); if(options.body){opts.headers['content-type']='application/json';opts.headers['content-length']=Buffer.byteLength(options.body);}
     const req=http.request(opts,res=>{let d='';res.on('data',c=>d+=c);res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:d}));});
     req.on('error',reject);
     if(options.body)req.write(options.body);
@@ -188,9 +188,17 @@ total++; pass += test('Approve then Export: downloads brief + embedded snapshot,
     server = spawn('node', ['server/index.js'], { stdio: ['ignore','pipe','pipe'] });
     await new Promise(res=>setTimeout(res, 1500));
 
+    // Login (demo profile) - brief APIs require auth
+    const lr = await fetch('http://localhost:3000/api/auth/login', { method:'POST', body: JSON.stringify({ email:'demo@briefready.app', password:'demo1234' }) });
+    const ld = JSON.parse(lr.body);
+    assert(ld.ok && ld.token, 'demo login should work');
+    const AUTH = { Authorization: 'Bearer ' + ld.token };
+    const unauth = await fetch('http://localhost:3000/api/analyze', { method:'POST', body: JSON.stringify({ text:'x' }) });
+    assert(unauth.status===401, 'analyze without login should be 401, got '+unauth.status);
+
     // Analyze
     const ar = await fetch('http://localhost:3000/api/analyze', {
-      method:'POST', body: JSON.stringify({ text: '5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact.', meta:{type:'paste',name:'test'} })
+      method:'POST', headers:AUTH, body: JSON.stringify({ text: '5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact.', meta:{type:'paste',name:'test'} })
     });
     assert(ar.status===200, 'analyze HTTP '+ar.status);
     const ad = JSON.parse(ar.body);
@@ -198,14 +206,14 @@ total++; pass += test('Approve then Export: downloads brief + embedded snapshot,
     const briefId = ad.id;
 
     // Approve
-    const apr = await fetch('http://localhost:3000/api/brief/'+briefId+'/approve', { method:'POST' });
+    const apr = await fetch('http://localhost:3000/api/brief/'+briefId+'/approve', { method:'POST', headers:AUTH });
     assert(apr.status===200, 'approve HTTP '+apr.status);
     const apd = JSON.parse(apr.body);
     assert(apd.ok, 'approve ok: '+(apd.error||''));
     assert(apd.snapshot, 'snapshot returned on approve');
 
     // Export MD
-    const er = await fetch('http://localhost:3000/api/export/'+briefId+'?format=md');
+    const er = await fetch('http://localhost:3000/api/export/'+briefId+'?format=md', { headers:AUTH });
     assert(er.status!==404, 'export must not 404');
     assert(er.status===200, 'export HTTP '+er.status);
     const cd = er.headers['content-disposition']||'';
@@ -215,7 +223,7 @@ total++; pass += test('Approve then Export: downloads brief + embedded snapshot,
     assert(er.body.includes('```json'), 'export should include JSON code block');
 
     // Export PDF
-    const er2 = await fetch('http://localhost:3000/api/export/'+briefId+'?format=pdf');
+    const er2 = await fetch('http://localhost:3000/api/export/'+briefId+'?format=pdf', { headers:AUTH });
     assert(er2.status===200, 'export PDF HTTP '+er2.status);
     assert(er2.body.startsWith('%PDF'), 'export PDF should be a real PDF file');
 
@@ -289,7 +297,7 @@ total++; pass += test('Profile: switching profile updates questions; General+Gen
 total++; pass += test('Frontend: dropdown search filtering exists', () => {
   const appJs = fs.readFileSync('public/app.js','utf8');
   assert(appJs.includes('function filterSelect'), 'filterSelect function should exist in app.js');
-  assert(appJs.includes('roleSearch.addEventListener'), 'role search listener should exist');
+  assert(!appJs.includes('roleSearch'), 'role search removed - role lives on the profile');
   assert(appJs.includes('domainSearch.addEventListener'), 'domain search listener should exist');
   // Verify filter logic filters by option text
   assert(appJs.includes('opt.text.toLowerCase().includes(q)'), 'filter should match option text');
@@ -337,6 +345,36 @@ total++; pass += test('A5 export requires approval; snapshot JSON after approval
   assert(html.includes('btnExportSnapshot'), 'snapshot download button exists');
 });
 
+
+
+// TEST: profile accounts - register with role, login, wrong password, role validation
+total++; pass += test('Auth: register/login/role/password hashing', () => {
+  const auth = require('../server/engine/auth');
+  const stored = auth.hashPassword('secret123');
+  assert(!stored.includes('secret123'), 'password must not be stored in plain text');
+  assert(auth.verifyPassword('secret123', stored), 'correct password verifies');
+  assert(!auth.verifyPassword('wrong', stored), 'wrong password rejected');
+  assert(auth.validateRegistration({name:'A',email:'a@b.co',password:'123456',role:'freelancer'})===null, 'valid registration passes');
+  assert(auth.validateRegistration({name:'A',email:'bad',password:'123456',role:'freelancer'}), 'bad email rejected');
+  assert(auth.validateRegistration({name:'A',email:'a@b.co',password:'123',role:'freelancer'}), 'short password rejected');
+  assert(auth.validateRegistration({name:'A',email:'a@b.co',password:'123456',role:'king'}), 'unknown role rejected');
+  const html = fs.readFileSync('public/index.html','utf8');
+  assert(html.includes('authOverlay') && html.includes('roleGrid'), 'login UI with role picker exists');
+  assert(!html.includes('id="roleSelect"'), 'role picker removed from client request panel');
+});
+
+
+// TEST: Google sign-in helpers (OAuth URL, config gate, profile fetch)
+total++; pass += test('Auth: Google OAuth helpers', () => {
+  const google = require('../server/engine/google');
+  assert(!google.googleConfig({}).configured, 'unconfigured without env');
+  assert(google.googleConfig({GOOGLE_CLIENT_ID:'id',GOOGLE_CLIENT_SECRET:'secret'}).configured, 'configured with env');
+  const url = google.buildAuthUrl({clientId:'abc.apps.googleusercontent.com', redirect:'https://example.com/api/auth/google/callback', state:'xyz'});
+  assert(url.startsWith('https://accounts.google.com/o/oauth2/v2/auth?'), 'auth url host');
+  assert(url.includes('client_id=abc.apps.googleusercontent.com') && url.includes('state=xyz') && url.includes('scope=openid+email+profile'), 'auth url params');
+  const html = fs.readFileSync('public/index.html','utf8');
+  assert(!html.includes('Continue with Google'), 'google button removed - email/password only');
+});
 
 console.log(`
 ${pass}/${total} tests passed`);

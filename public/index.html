@@ -21,18 +21,51 @@
         <div class="tag">Clarity Before Commitment.</div>
       </div>
     </div>
+    <nav class="main-nav" aria-label="Main">
+      <button class="nav-link active" data-view="home" type="button">Home</button>
+      <button class="nav-link" data-view="workspace" type="button">Workspace</button>
+      <button class="nav-link" id="navMyBriefs" type="button">My briefs</button>
+    </nav>
     <div class="top-actions">
-      <span class="pill muted-pill" id="enginePill">Rule-based engine · evidence verified by code</span>
-      <button class="btn ghost" id="btnNew">New brief</button>
+      <button class="btn primary nav-new" id="btnNew">+ New brief</button>
+      <div class="user-chip" id="userChip" title="Your profile">
+        <span class="user-avatar" id="userAvatar">?</span>
+        <span class="user-meta"><strong id="userName">Guest</strong><small id="userRole">Not logged in</small></span>
+      </div>
+      <button class="btn ghost" id="btnLogout">Log out</button>
     </div>
   </header>
 
+  <div class="ticker" aria-hidden="true"><div class="ticker-track" id="tickerTrack"></div></div>
+
   <main class="workspace">
+    <div class="view" id="view-home">
     <section class="intro strip">
+      <div class="ace-grid" aria-hidden="true"></div>
+      <div class="ace-spotlight" aria-hidden="true"></div>
+      <div class="float-field" aria-hidden="true">
+        <span class="float-stamp fs-green" data-depth="18">CONFIRMED</span>
+        <span class="float-stamp fs-amber" data-depth="34">UNCLEAR?</span>
+        <span class="float-stamp fs-red" data-depth="12">MISSING</span>
+        <span class="float-stamp fs-green" data-depth="44">EVIDENCE ✓</span>
+        <span class="float-stamp fs-amber" data-depth="26">ASAP??</span>
+        <span class="float-stamp fs-red" data-depth="52">TBC</span>
+        <span class="float-stamp fs-green" data-depth="22">QUOTED ✓</span>
+        <span class="float-stamp fs-amber" data-depth="40">MODERN??</span>
+      </div>
       <div>
-        <p class="eyebrow">Exhibit A · Pre-quote clarity for freelancers & agencies</p>
+        <p class="eyebrow hero-badge"><span class="badge-dot"></span>Exhibit A · Pre-quote clarity for freelancers & agencies</p>
         <h1>The sentence is <em>not</em> the project.</h1>
         <p class="lede">One vague client message can hide three completely different projects. Paste it in — BriefReady separates what was <strong>actually said</strong> from what is still unknown, stamps every point with its evidence, and drafts the questions to ask. <strong>It never guesses.</strong></p>
+        <div class="hero-cta">
+          <button class="btn primary hero-btn" id="btnHeroSample" type="button">Try a sample request →</button>
+          <button class="btn ghost hero-btn" id="btnHeroStart" type="button">Paste your own</button>
+        </div>
+        <div class="hero-proof">
+          <span><strong>3</strong> verdicts on every point</span><i>✦</i>
+          <span><strong>100%</strong> quoted evidence</span><i>✦</i>
+          <span><strong>0</strong> assumptions presented as facts</span>
+        </div>
       </div>
       <div class="intro-right">
         <div class="verdict-card" aria-hidden="true">
@@ -44,6 +77,9 @@
       </div>
     </section>
 
+    </div>
+
+    <div class="view hidden" id="view-workspace">
     <section class="grid">
       <!-- LEFT: Input -->
       <div class="panel">
@@ -55,19 +91,7 @@
           </div>
         </div>
         <div class="panel-body">
-          <div class="profile-row">
-            <div class="profile-field">
-              <label class="field-label" for="roleSelect">I am a...</label>
-              <input id="roleSearch" class="input select-search-input" type="text" placeholder="Search role..." autocomplete="off">
-              <select id="roleSelect" class="input select-input">
-                <option value="general">General</option>
-                <option value="freelancer">Freelancer</option>
-                <option value="developer">Developer</option>
-                <option value="agency">Agency</option>
-                <option value="small_team">Small Team</option>
-                <option value="client_owner">Client / Business Owner</option>
-              </select>
-            </div>
+          <div class="profile-row single">
             <div class="profile-field">
               <label class="field-label" for="domainSelect">Client business type</label>
               <input id="domainSearch" class="input select-search-input" type="text" placeholder="Search business type..." autocomplete="off">
@@ -214,12 +238,92 @@
       </div>
     </section>
 
+    </div>
+
     <footer class="footer">
       <div>BriefReady · rule-based deterministic engine · evidence verified by code · no external AI API.</div>
       <div class="muted">Never guess. Always clarify. Human approval required before commitment.</div>
     </footer>
   </main>
 
+  <div class="auth-overlay" id="authOverlay">
+    <div class="float-field auth-float" aria-hidden="true">
+      <span class="float-stamp fs-green" data-depth="20">CONFIRMED</span>
+      <span class="float-stamp fs-amber" data-depth="38">UNCLEAR?</span>
+      <span class="float-stamp fs-red" data-depth="14">MISSING</span>
+      <span class="float-stamp fs-green" data-depth="48">EVIDENCE ✓</span>
+      <span class="float-stamp fs-amber" data-depth="28">ASAP??</span>
+      <span class="float-stamp fs-red" data-depth="56">TBC</span>
+    </div>
+    <div class="ace-lamp" aria-hidden="true"></div>
+    <div class="auth-card">
+      <div class="auth-stamp stamp stamp-ok">Members only</div>
+      <h2 class="auth-title">Who's filing<br>this brief?</h2>
+      <p class="auth-sub">Your role lives on your profile now — BriefReady tailors questions to it automatically, so you never pick it per request again.</p>
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabLogin" type="button">Log in</button>
+        <button class="auth-tab" id="tabRegister" type="button">Create profile</button>
+      </div>
+      <form id="authForm">
+        <label class="field-label auth-name-field hidden" id="authNameWrap">Your name
+          <input class="input" id="authName" type="text" placeholder="e.g. Sai Arnav" autocomplete="name">
+        </label>
+        <label class="field-label">Email
+          <input class="input" id="authEmail" type="email" placeholder="you@example.com" autocomplete="email" required>
+        </label>
+        <label class="field-label">Password
+          <input class="input" id="authPassword" type="password" placeholder="At least 6 characters" autocomplete="current-password" required>
+        </label>
+        <div class="auth-role-wrap hidden" id="authRoleWrap">
+          <span class="field-label">I am a…</span>
+          <div class="role-grid" id="roleGrid">
+            <button type="button" class="role-card" data-role="freelancer">Freelancer<small>solo, client work</small></button>
+            <button type="button" class="role-card" data-role="developer">Developer<small>builds the product</small></button>
+            <button type="button" class="role-card" data-role="agency">Agency<small>team + clients</small></button>
+            <button type="button" class="role-card" data-role="small_team">Small Team<small>2–5 people</small></button>
+            <button type="button" class="role-card" data-role="client_owner">Client / Owner<small>I hire builders</small></button>
+            <button type="button" class="role-card" data-role="general">General<small>just exploring</small></button>
+          </div>
+        </div>
+        <div id="authError" class="alert error hidden"></div>
+        <button class="btn primary auth-submit" id="authSubmit" type="submit">Log in →</button>
+      </form>
+      <button class="link-btn auth-demo" id="btnDemo" type="button">Just looking? Use the demo profile (demo@briefready.app)</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay hidden" id="briefsModal">
+    <div class="modal-card">
+      <div class="subcard-head"><h3>My briefs</h3><button class="btn tiny ghost" id="btnCloseBriefs">Close ✕</button></div>
+      <p class="muted small">Saved under your profile. Click one to reopen it.</p>
+      <div id="briefsList" class="briefs-list"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay hidden" id="profileModal">
+    <div class="modal-card">
+      <div class="subcard-head"><h3>Your profile</h3><button class="btn tiny ghost" id="btnCloseProfile">Close ✕</button></div>
+      <label class="field-label">Name<input class="input" id="profileName" type="text"></label>
+      <span class="field-label">Role</span>
+      <div class="role-grid" id="profileRoleGrid">
+        <button type="button" class="role-card" data-role="freelancer">Freelancer</button>
+        <button type="button" class="role-card" data-role="developer">Developer</button>
+        <button type="button" class="role-card" data-role="agency">Agency</button>
+        <button type="button" class="role-card" data-role="small_team">Small Team</button>
+        <button type="button" class="role-card" data-role="client_owner">Client / Owner</button>
+        <button type="button" class="role-card" data-role="general">General</button>
+      </div>
+      <div id="profileError" class="alert error hidden"></div>
+      <button class="btn primary" id="btnSaveProfile">Save profile</button>
+    </div>
+  </div>
+
+  <script src="vendor/gsap.min.js"></script>
+  <script src="vendor/ScrollTrigger.min.js"></script>
+  <script src="vendor/SplitText.min.js"></script>
+  <script src="vendor/lenis.min.js"></script>
   <script src="app.js"></script>
+  <script src="animations.js"></script>
+  <script src="waves.js"></script>
 </body>
 </html>
