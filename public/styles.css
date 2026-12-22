@@ -3,10 +3,10 @@
    Inspired by editorial/print design systems; original implementation. */
 :root{
   --paper:#f7f1e3; --paper2:#fdfaf2; --card:#fffdf7;
-  --ink:#17211c; --ink2:#3d4a43; --muted:#7a7568;
+  --ink:#17211c; --ink2:#3d4a43; --muted:#6b6656;
   --line:#17211c; --line-soft:#ddd2ba;
   --green:#14532d; --green2:#1b6b3a; --mint:#dcead9;
-  --amber:#92600a; --amber-bg:#f6e7c3;
+  --amber:#7f5308; --amber-bg:#f6e7c3;
   --red:#9b2c1f; --red-bg:#f6dcd4;
   --gold:#b8862f; --highlight:#ffe58a;
   --serif:'Fraunces', Georgia, 'Times New Roman', serif;
@@ -71,7 +71,7 @@ h1 em{font-style:italic;font-weight:600;color:var(--green);background:linear-gra
 .small{font-size:12px;line-height:1.55}
 .input{width:100%;background:#fffef9;border:1.5px solid #cbbfa2;color:var(--ink);border-radius:9px;padding:13px 14px;font:inherit;font-size:14px;outline:none;transition:border-color .15s, box-shadow .15s}
 .input:focus{border-color:var(--ink);box-shadow:var(--shadow-sm)}
-.input::placeholder{color:#a89d86}
+.input::placeholder{color:#776f5c}
 .textarea{min-height:320px;resize:vertical;line-height:1.75;background:repeating-linear-gradient(0deg,#fffef9,#fffef9 27px,#f1e8d2 28px)}
 .textarea.small{min-height:96px;font-size:13px}
 .input-row{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
@@ -546,3 +546,36 @@ textarea:focus,input:focus,select:focus{box-shadow:4px 4px 0 rgba(29,92,58,.35)}
   border:1.5px solid var(--ink) !important;
   background:var(--green2) !important;
   box-shadow:5px 5px 0 rgba(23,33,28,.9)}
+
+/* Accessibility (quick-win pass): visible keyboard focus, skip link */
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--ink);color:var(--paper);padding:10px 16px;z-index:200;border-radius:0 0 10px 0;font-weight:600}
+.skip-link:focus{left:0}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:4px}
+.input:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+.file-wrap input[type=file]:focus-visible + label{outline:3px solid var(--gold);outline-offset:2px}
+.user-chip{cursor:pointer}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Accessibility audit fixes (quick-win pass, appended last on purpose) */
+.panel-head-right .pill{color:var(--ink);border-color:#cbbfa2;background:#fffdf7}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 5px var(--highlight)}
+.topbar :focus-visible{outline-color:var(--highlight);box-shadow:0 0 0 5px var(--green2)}
+.file-wrap:focus-within #fileLabel,.file-inline:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+.visually-hidden-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.verdict-row{width:100%;background:none;border:none;border-bottom:1px dashed var(--line-soft);font:inherit;text-align:left;cursor:pointer}
+.giveus-item:disabled{opacity:1;color:var(--ink2);cursor:default}
+.count.warn{color:#7d5208}
+.q-pri{color:#7d5f1e}
+.source-preview,.item-val,.q-item{overflow-wrap:anywhere}
+.link-btn{padding:6px 2px}
+@media (max-width:720px){
+  .topbar{position:static}
+  .btn{white-space:normal}
+  .panel-head{flex-wrap:wrap}
+  .panel-head-right{margin-left:0}
+  .btn.tiny{padding:9px 14px}
+  .tab{padding:9px 13px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}

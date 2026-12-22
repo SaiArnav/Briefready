@@ -1,4 +1,4 @@
-﻿const { uid } = require('./util');
+const { uid } = require('./util');
 const { findEvidence, normalizeForMatch, numbersMatch } = require('./evidence');
 
 function numVal(s){
@@ -10,7 +10,8 @@ function moneyNorm(s){
   const n = numVal(t);
   const cur = (t.match(/\$|usd|eur|gbp|inr|rs\.?|₹|£|€/)||[''])[0].replace(/rs\.?/,'inr').replace('₹','inr').replace('$','usd').replace('£','gbp').replace('€','eur');
   const k = /(\d+(?:\.\d+)?)\s*k\b/.exec(t);
-  return { n: k ? parseFloat(k[1])*1000 : n, cur: cur||'' , raw:t };
+  const lakh = /(\d+(?:\.\d+)?)\s*(lakh|crore)/.exec(t);
+  return { n: lakh ? parseFloat(lakh[1])*(lakh[2]==='crore'?10000000:100000) : (k ? parseFloat(k[1])*1000 : n), cur: cur||'' , raw:t };
 }
 function daysFromText(s){
   const t = String(s||'').toLowerCase();
@@ -56,6 +57,13 @@ function detectContradictions(items, sourceText){
   const list = (items||[]).filter(i=>i && i.status !== 'Missing');
 
   function add(type, a, b, reason){
+    // Third-party quoted/uncertain statements do not contradict sender-confirmed ones
+    if(/third party|not confirmed by the sender/i.test((a.reason||'')+(b.reason||''))) return;
+    // Budgets attached to different named projects are not a contradiction
+    const pa=(a.reason||'').match(/\(Project (\d+)\)/), pb=(b.reason||'').match(/\(Project (\d+)\)/);
+    if(pa && pb && pa[1]!==pb[1]) return;
+    // Range/approximate budgets are Unclear already, not a contradiction
+    if(type==='budget' && /range|approximation|hedged|approximate/i.test((a.reason||'')+(b.reason||''))) return;
     const qa = quoteFor(a, sourceText);
     const qb = quoteFor(b, sourceText);
     // code re-check: both quotes must be verified/found in source
@@ -79,8 +87,8 @@ function detectContradictions(items, sourceText){
   for (let i=0;i<deadlines.length;i++){
     for (let j=i+1;j<deadlines.length;j++){
       const a=deadlines[i], b=deadlines[j];
-      const da = daysFromText(a.value+' '+(a.evidence?.quote||''));
-      const db = daysFromText(b.value+' '+(b.evidence?.quote||''));
+      const da = daysFromText(a.value) ?? daysFromText(a.evidence?.quote||'');
+      const db = daysFromText(b.value) ?? daysFromText(b.evidence?.quote||'');
       // explicit conflict like next month vs 10 days
       if (da!=null && db!=null && Math.abs(da-db) >= 7) {
         add('deadline', a,b, `"${a.value}" conflicts with "${b.value}" (different timelines).`);

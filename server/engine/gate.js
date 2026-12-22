@@ -1,4 +1,4 @@
-﻿const { norm } = require('./util');
+const { norm } = require('./util');
 
 function hasNumber(s){ return /\d+(?:[.,]\d+)?/.test(String(s||'')); }
 function isConfirmed(item){ return item && item.status === 'Confirmed'; }
@@ -17,16 +17,14 @@ function isDeliverableItem(it){
   const c = normStr(it.category);
   return c === 'deliverable' || c === 'feature' || c === 'pages' || c === 'page';
 }
+function validPrice(v){
+  if (typeof v === 'number') return (Number.isFinite(v) && v > 0) ? v : null;
+  if (typeof v === 'string' && /^\s*\d+(?:\.\d+)?\s*$/.test(v)) { const n=Number(v); return n>0?n:null; }
+  return null; // '', 'abc', null, true, 0, negatives are not prices
+}
 function getPrice(it, prices){
-  if (prices && Object.prototype.hasOwnProperty.call(prices, it.id)) {
-    const v = prices[it.id];
-    const n = typeof v === 'number' ? v : Number(String(v).replace(/[^0-9.\-]/g,''));
-    return Number.isFinite(n) ? n : null;
-  }
-  if (it && it.price !== undefined && it.price !== null && it.price !== '') {
-    const n = typeof it.price === 'number' ? it.price : Number(String(it.price).replace(/[^0-9.\-]/g,''));
-    return Number.isFinite(n) ? n : null;
-  }
+  if (prices && Object.prototype.hasOwnProperty.call(prices, it.id)) return validPrice(prices[it.id]);
+  if (it && it.price !== undefined) return validPrice(it.price);
   return null;
 }
 
@@ -89,7 +87,7 @@ function quoteGate(items, { prices = {}, contradictions = [] } = {}){
     r3.ok = true; r3.detail = `All ${confirmedDeliverables.length} confirmed deliverable(s) have prices.`;
     passed.push({ rule: 'R3', reason: r3.detail });
   } else {
-    const names = missingPrice.map(it => it.label || it.value || it.id).join(', ');
+    const names = missingPrice.map(it => (it.value && it.value!=='To Be Confirmed') ? `${it.label}: ${it.value}` : (it.label || it.id)).join(', ');
     const reason = `Missing price for confirmed deliverable(s): ${names}.`;
     r3.ok = false; r3.detail = reason; r3.missing = missingPrice.map(it => ({ id: it.id, label: it.label || it.value || '' }));
     failed.push({ rule: 'R3', reason });

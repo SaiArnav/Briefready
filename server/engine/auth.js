@@ -43,8 +43,10 @@ function validateRegistration({ name, email, password, role }) {
   if (!name || !String(name).trim()) return 'Please enter your name.';
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) return 'Please enter a valid email address.';
   if (!password || String(password).length < 6) return 'Password must be at least 6 characters.';
+  if (String(password).length > 200) return 'Password is too long (maximum 200 characters).';
   if (!ROLES.includes(role)) return 'Please choose your role.';
   return null;
 }
 
-module.exports = { ROLES, ROLE_LABELS, hashPassword, verifyPassword, newToken, publicUser, validateRegistration };
+const DUMMY_HASH = hashPassword(crypto.randomBytes(24).toString('hex'));
+module.exports = { ROLES, ROLE_LABELS, hashPassword, verifyPassword, newToken, publicUser, validateRegistration, DUMMY_HASH };

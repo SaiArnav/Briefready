@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <a class="skip-link" href="#view-workspace">Skip to workspace</a>
   <div class="page-bg"></div>
   <header class="topbar">
     <div class="brand">
@@ -28,7 +29,7 @@
     </nav>
     <div class="top-actions">
       <button class="btn primary nav-new" id="btnNew">+ New brief</button>
-      <div class="user-chip" id="userChip" title="Your profile">
+      <div class="user-chip" id="userChip" title="Your profile" role="button" tabindex="0" aria-label="Open your profile">
         <span class="user-avatar" id="userAvatar">?</span>
         <span class="user-meta"><strong id="userName">Guest</strong><small id="userRole">Not logged in</small></span>
       </div>
@@ -68,10 +69,10 @@
         </div>
       </div>
       <div class="intro-right">
-        <div class="verdict-card" aria-hidden="true">
-          <div class="verdict-row"><span class="stamp stamp-ok">Confirmed</span><span>quoted from the client</span></div>
-          <div class="verdict-row"><span class="stamp stamp-warn">Unclear</span><span>vague, conditional, conflicting</span></div>
-          <div class="verdict-row"><span class="stamp stamp-bad">Missing</span><span>never decided — ask, don't assume</span></div>
+        <div class="verdict-card">
+          <button type="button" class="verdict-row"><span class="stamp stamp-ok">Confirmed</span><span>quoted from the client</span></button>
+          <button type="button" class="verdict-row"><span class="stamp stamp-warn">Unclear</span><span>vague, conditional, conflicting</span></button>
+          <button type="button" class="verdict-row"><span class="stamp stamp-bad">Missing</span><span>never decided — ask, don't assume</span></button>
           <p class="verdict-note">Core rule: unknowns stay “To Be Confirmed”. A human approves before anything is final.</p>
         </div>
       </div>
@@ -94,7 +95,7 @@
           <div class="profile-row single">
             <div class="profile-field">
               <label class="field-label" for="domainSelect">Client business type</label>
-              <input id="domainSearch" class="input select-search-input" type="text" placeholder="Search business type..." autocomplete="off">
+              <input id="domainSearch" class="input select-search-input" type="text" placeholder="Search business type..." autocomplete="off" aria-label="Search business type">
               <select id="domainSelect" class="input select-input">
                 <option value="general">General</option>
                 <option value="restaurant">Restaurant / Cafe / Bakery</option>
@@ -119,14 +120,14 @@
             <div class="file-wrap">
               <input type="file" id="fileInput" accept=".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
               <label for="fileInput" class="btn secondary" id="fileLabel">Upload file</label>
-              <span class="file-name" id="fileName">No file chosen</span>
+              <span class="file-name" id="fileName" role="status" aria-live="polite">No file chosen</span>
             </div>
             <div class="input-actions">
               <button class="btn ghost" id="btnClear">Clear</button>
               <button class="btn primary" id="btnAnalyze" disabled>Analyse request</button>
             </div>
           </div>
-          <div id="inputError" class="alert error hidden"></div>
+          <div id="inputError" class="alert error hidden" role="alert"></div>
           <div class="samples">
             <span class="muted">Try a sample:</span>
             <button class="link-btn" data-sample="priya">Ravi/Priya</button>
@@ -151,14 +152,14 @@
             <div class="empty-icon">◎</div>
             <p>No analysis yet. Paste a request and click <strong>Analyse request</strong>.</p>
           </div>
-          <div id="analysisLoading" class="empty-state hidden"><div class="spinner"></div><p>Analysing request and verifying evidence…</p></div>
+          <div id="analysisLoading" class="empty-state hidden" role="status" aria-live="polite"><div class="spinner"></div><p>Analysing request and verifying evidence…</p></div>
           <div id="analysisResults" class="hidden">
-            <div class="tabs" id="statusTabs">
-              <button class="tab active" data-tab="all">All <span class="count" id="cAll">0</span></button>
-              <button class="tab" data-tab="Confirmed">Confirmed <span class="count ok" id="cConfirmed">0</span></button>
-              <button class="tab" data-tab="Unclear">Unclear <span class="count warn" id="cUnclear">0</span></button>
-              <button class="tab" data-tab="Missing">Missing <span class="count bad" id="cMissing">0</span></button>
-              <button class="tab" data-tab="contradictions">Conflicts <span class="count bad" id="cContra">0</span></button>
+            <div class="tabs" id="statusTabs" role="tablist" aria-label="Filter analysis by status">
+              <button class="tab active" data-tab="all" role="tab" aria-selected="true">All <span class="count" id="cAll">0</span></button>
+              <button class="tab" data-tab="Confirmed" role="tab" aria-selected="false">Confirmed <span class="count ok" id="cConfirmed">0</span></button>
+              <button class="tab" data-tab="Unclear" role="tab" aria-selected="false">Unclear <span class="count warn" id="cUnclear">0</span></button>
+              <button class="tab" data-tab="Missing" role="tab" aria-selected="false">Missing <span class="count bad" id="cMissing">0</span></button>
+              <button class="tab" data-tab="contradictions" role="tab" aria-selected="false">Conflicts <span class="count bad" id="cContra">0</span></button>
             </div>
             <div id="itemsList" class="items-list"></div>
             <div id="contradictionsBlock" class="hidden"></div>
@@ -182,7 +183,7 @@
             <div id="questionsList" class="questions-list muted">Questions will appear here after analysis.</div>
             <details class="message-details">
               <summary>Client message (copyable)</summary>
-              <textarea id="messageBox" class="input textarea small" readonly placeholder="Message will appear here…"></textarea>
+              <textarea id="messageBox" class="input textarea small" readonly placeholder="Message will appear here…" aria-label="Client message, copyable"></textarea>
             </details>
           </div>
 
@@ -190,7 +191,7 @@
             <div class="subcard-head"><h3>Quote readiness gate</h3><button class="btn tiny secondary" id="btnRunGate" disabled>Check gate</button></div>
             <p class="muted small">Blocks pricing until safe. Deterministic rules (R1 budget, R2 deadline, R3 priced deliverables). Enter prices for confirmed deliverables below.</p>
             <div id="gatePrices" class="gate-prices"></div>
-            <div id="gateResult" class="gate-result muted">Not evaluated yet.</div>
+            <div id="gateResult" class="gate-result muted" role="status" aria-live="polite">Not evaluated yet.</div>
           </div>
 
           <div class="subcard">
@@ -198,7 +199,7 @@
             <p class="muted small">Nothing exports as final before approval. Approving saves a Baseline Snapshot (embedded in export for re-import).</p>
             <div class="btn-row">
               <button class="btn secondary" id="btnApprove" disabled>Approve brief</button>
-              <span id="approveStatus" class="muted small"></span>
+              <span id="approveStatus" class="muted small" role="status" aria-live="polite"></span>
             </div>
             <div class="btn-row">
               <button class="btn ghost" id="btnExportMd" disabled>Export Markdown</button>
@@ -211,12 +212,12 @@
           <div class="subcard">
             <div class="subcard-head"><h3>Scope creep check</h3></div>
             <p class="muted small">Compare a new client request against the approved baseline snapshot.</p>
-            <textarea id="scopeNewText" class="input textarea small" placeholder="Paste the NEW client message to compare against the approved baseline…"></textarea>
+            <textarea id="scopeNewText" class="input textarea small" placeholder="Paste the NEW client message to compare against the approved baseline…" aria-label="New client message for scope creep check"></textarea>
             <div class="btn-row">
-              <label class="btn tiny ghost file-inline">Load snapshot JSON<input type="file" id="snapshotFile" accept=".json,application/json" hidden></label>
+              <label class="btn tiny ghost file-inline">Load snapshot JSON<input type="file" id="snapshotFile" class="visually-hidden-file" accept=".json,application/json" aria-label="Load snapshot JSON file"></label>
               <button class="btn tiny secondary" id="btnScopeCheck" disabled>Check for scope creep</button>
             </div>
-            <div id="scopeStatus" class="muted small"></div>
+            <div id="scopeStatus" class="muted small" role="status" aria-live="polite"></div>
             <div id="scopeResult"></div>
           </div>
         </div>
@@ -246,7 +247,7 @@
     </footer>
   </main>
 
-  <div class="auth-overlay" id="authOverlay">
+  <div class="auth-overlay" id="authOverlay" role="dialog" aria-modal="true" aria-label="Log in or create profile">
     <div class="float-field auth-float" aria-hidden="true">
       <span class="float-stamp fs-green" data-depth="20">CONFIRMED</span>
       <span class="float-stamp fs-amber" data-depth="38">UNCLEAR?</span>
@@ -261,8 +262,8 @@
       <h2 class="auth-title">Who's filing<br>this brief?</h2>
       <p class="auth-sub">Your role lives on your profile now — BriefReady tailors questions to it automatically, so you never pick it per request again.</p>
       <div class="auth-tabs">
-        <button class="auth-tab active" id="tabLogin" type="button">Log in</button>
-        <button class="auth-tab" id="tabRegister" type="button">Create profile</button>
+        <button class="auth-tab active" id="tabLogin" type="button" aria-pressed="true">Log in</button>
+        <button class="auth-tab" id="tabRegister" type="button" aria-pressed="false">Create profile</button>
       </div>
       <form id="authForm">
         <label class="field-label auth-name-field hidden" id="authNameWrap">Your name
@@ -277,22 +278,22 @@
         <div class="auth-role-wrap hidden" id="authRoleWrap">
           <span class="field-label">I am a…</span>
           <div class="role-grid" id="roleGrid">
-            <button type="button" class="role-card" data-role="freelancer">Freelancer<small>solo, client work</small></button>
-            <button type="button" class="role-card" data-role="developer">Developer<small>builds the product</small></button>
-            <button type="button" class="role-card" data-role="agency">Agency<small>team + clients</small></button>
-            <button type="button" class="role-card" data-role="small_team">Small Team<small>2–5 people</small></button>
-            <button type="button" class="role-card" data-role="client_owner">Client / Owner<small>I hire builders</small></button>
-            <button type="button" class="role-card" data-role="general">General<small>just exploring</small></button>
+            <button type="button" class="role-card" aria-pressed="false" data-role="freelancer">Freelancer<small>solo, client work</small></button>
+            <button type="button" class="role-card" aria-pressed="false" data-role="developer">Developer<small>builds the product</small></button>
+            <button type="button" class="role-card" aria-pressed="false" data-role="agency">Agency<small>team + clients</small></button>
+            <button type="button" class="role-card" aria-pressed="false" data-role="small_team">Small Team<small>2–5 people</small></button>
+            <button type="button" class="role-card" aria-pressed="false" data-role="client_owner">Client / Owner<small>I hire builders</small></button>
+            <button type="button" class="role-card" aria-pressed="false" data-role="general">General<small>just exploring</small></button>
           </div>
         </div>
-        <div id="authError" class="alert error hidden"></div>
+        <div id="authError" class="alert error hidden" role="alert"></div>
         <button class="btn primary auth-submit" id="authSubmit" type="submit">Log in →</button>
       </form>
       <button class="link-btn auth-demo" id="btnDemo" type="button">Just looking? Use the demo profile (demo@briefready.app)</button>
     </div>
   </div>
 
-  <div class="modal-overlay hidden" id="briefsModal">
+  <div class="modal-overlay hidden" id="briefsModal" role="dialog" aria-modal="true" aria-label="My briefs">
     <div class="modal-card">
       <div class="subcard-head"><h3>My briefs</h3><button class="btn tiny ghost" id="btnCloseBriefs">Close ✕</button></div>
       <p class="muted small">Saved under your profile. Click one to reopen it.</p>
@@ -300,20 +301,20 @@
     </div>
   </div>
 
-  <div class="modal-overlay hidden" id="profileModal">
+  <div class="modal-overlay hidden" id="profileModal" role="dialog" aria-modal="true" aria-label="Your profile">
     <div class="modal-card">
       <div class="subcard-head"><h3>Your profile</h3><button class="btn tiny ghost" id="btnCloseProfile">Close ✕</button></div>
       <label class="field-label">Name<input class="input" id="profileName" type="text"></label>
       <span class="field-label">Role</span>
       <div class="role-grid" id="profileRoleGrid">
-        <button type="button" class="role-card" data-role="freelancer">Freelancer</button>
-        <button type="button" class="role-card" data-role="developer">Developer</button>
-        <button type="button" class="role-card" data-role="agency">Agency</button>
-        <button type="button" class="role-card" data-role="small_team">Small Team</button>
-        <button type="button" class="role-card" data-role="client_owner">Client / Owner</button>
-        <button type="button" class="role-card" data-role="general">General</button>
+        <button type="button" class="role-card" aria-pressed="false" data-role="freelancer">Freelancer</button>
+        <button type="button" class="role-card" aria-pressed="false" data-role="developer">Developer</button>
+        <button type="button" class="role-card" aria-pressed="false" data-role="agency">Agency</button>
+        <button type="button" class="role-card" aria-pressed="false" data-role="small_team">Small Team</button>
+        <button type="button" class="role-card" aria-pressed="false" data-role="client_owner">Client / Owner</button>
+        <button type="button" class="role-card" aria-pressed="false" data-role="general">General</button>
       </div>
-      <div id="profileError" class="alert error hidden"></div>
+      <div id="profileError" class="alert error hidden" role="alert"></div>
       <button class="btn primary" id="btnSaveProfile">Save profile</button>
     </div>
   </div>

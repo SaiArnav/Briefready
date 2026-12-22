@@ -1,4 +1,4 @@
-﻿const { norm, uid } = require('./util');
+const { norm, uid } = require('./util');
 
 function normStr(s){
   return norm(String(s||''))
@@ -9,7 +9,7 @@ function normStr(s){
 }
 function tokens(s){
   const stop = new Set(['a','an','the','and','or','to','for','of','with','on','in','is','are','be','need','needs','want','wants','please','add','new','make','build','create','page','feature','site','website']);
-  return normStr(s).split(' ').filter(t => t && t.length > 1 && !stop.has(t));
+  return normStr(s).replace(/\b(enquiry|inquiry)\b/g,'contact').split(' ').filter(t => t && t.length > 1 && !stop.has(t));
 }
 function overlapScore(a,b){
   const ta = tokens(a); const tb = tokens(b);
@@ -90,12 +90,30 @@ function detectScopeCreep(baselineItems, newItems, newSourceTextOrOpts){
     newSourceText = newItems;
     incoming = [];
   }
+  const baseFiltered = base.filter(b => isBaselineItem(b) && !/^excluded:/i.test(String(b.value||'')) && normStr(b.category)!=='constraint');
   const additions = [];
+  const seenAdd = new Set();
+  const basePages = baseFiltered.map(b=>{ const m=String(b.value||'').match(/(\d+)\s*(?:pages?|screens?)/i); return m?+m[1]:null; }).find(n=>n!=null);
   for(const it of incoming){
     if (!it || !isScopeItem(it)) continue;
-    const match = findMatch(it, base);
+    // Excluded / missing / unclear-future items are not scope additions
+    if (normStr(it.category)==='constraint' || /^excluded:/i.test(String(it.value||''))) continue;
+    if (normStr(it.status)==='missing' || normStr(it.status)==='unclear') continue;
+    const addKey = normStr((it.label||'')+' '+(it.value||''));
+    if (seenAdd.has(addKey)) continue;
+    const newPagesM = String(it.value||'').match(/(\d+)\s*(?:pages?|screens?)/i);
+    if (newPagesM && basePages!=null && +newPagesM[1] !== basePages) {
+      seenAdd.add(addKey);
+      additions.push({ id: it.id || uid('add'), label: it.label || 'Pages/screens', value: it.value || '', category: it.category || 'pages',
+        quote: quoteForItem(it, newSourceText) || String(it.value||''), reason: `Changed from approved baseline (${basePages} pages/screens)`,
+        closestBaseline: null });
+      continue;
+    }
+    const match0 = findMatch(it, baseFiltered);
+    const match = match0;
     if (match.score >= 0.72) continue; // considered already in scope
     const quote = quoteForItem(it, newSourceText);
+    seenAdd.add(addKey);
     additions.push({
       id: it.id || uid('add'),
       label: it.label || it.value || 'Unnamed item',
@@ -109,7 +127,7 @@ function detectScopeCreep(baselineItems, newItems, newSourceTextOrOpts){
   const summary = additions.length
     ? `${additions.length} potential scope addition(s) detected outside the approved baseline.`
     : 'No scope additions detected outside the approved baseline.';
-  return { additions, summary, baselineCount: base.length, checkedCount: incoming.filter(isScopeItem).length };
+  return { additions, summary, baselineCount: baseFiltered.length, checkedCount: incoming.filter(isScopeItem).length };
 }
 
 function snapshotFromBrief(brief){

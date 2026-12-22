@@ -26,12 +26,14 @@
     $('userAvatar').textContent = user ? user.name.trim().charAt(0).toUpperCase() : '?';
     document.body.classList.toggle('logged-in', !!user);
   }
-  function showAuth() { $('authOverlay').classList.remove('hidden'); document.body.classList.add('auth-open'); }
+  function showAuth() { $('authOverlay').classList.remove('hidden'); document.body.classList.add('auth-open'); setTimeout(()=>{ const e=$('authEmail'); if(e) e.focus(); },0); }
   function hideAuth() { const btn = document.activeElement && document.activeElement.id ? document.activeElement : $('authSubmit'); if (window.briefWaveFrom) window.briefWaveFrom(btn); $('authOverlay').classList.add('hidden'); document.body.classList.remove('auth-open'); }
   function setAuthMode(mode) {
     authState.mode = mode;
     $('tabLogin').classList.toggle('active', mode === 'login');
     $('tabRegister').classList.toggle('active', mode === 'register');
+    $('tabLogin').setAttribute('aria-pressed', String(mode === 'login'));
+    $('tabRegister').setAttribute('aria-pressed', String(mode === 'register'));
     $('authNameWrap').classList.toggle('hidden', mode === 'login');
     $('authRoleWrap').classList.toggle('hidden', mode === 'login');
     $('authSubmit').textContent = mode === 'login' ? 'Log in →' : 'Create profile →';
@@ -40,7 +42,7 @@
   }
   function pickRole(gridId, role, key) {
     authState[key] = role;
-    document.querySelectorAll('#' + gridId + ' .role-card').forEach(c => c.classList.toggle('selected', c.dataset.role === role));
+    document.querySelectorAll('#' + gridId + ' .role-card').forEach(c => { const on = c.dataset.role === role; c.classList.toggle('selected', on); c.setAttribute('aria-pressed', String(on)); });
   }
   async function doAuth(payload, endpoint) {
     const r = await window.fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -75,6 +77,7 @@
     setUser(null, '');
     showAuth();
   });
+  $('userChip').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('userChip').click(); } });
   $('userChip').addEventListener('click', () => {
     if (!authState.user) { showAuth(); return; }
     $('profileName').value = authState.user.name;
@@ -103,8 +106,8 @@
       if (!data.ok) throw new Error(data.error || 'Could not load briefs');
       if (!data.briefs.length) { list.innerHTML = '<p class="muted small">No briefs yet. Analyse a request and it will be saved here.</p>'; return; }
       list.innerHTML = data.briefs.map(b => `
-        <button type="button" class="brief-row" data-id="${b.id}">
-          <span class="badge ${b.status === 'approved' ? 'Confirmed' : 'Unclear'}">${b.status}</span>
+        <button type="button" class="brief-row" data-id="${escapeHtml(b.id)}">
+          <span class="badge ${b.status === 'approved' ? 'Confirmed' : 'Unclear'}">${escapeHtml(b.status)}</span>
           <span class="brief-preview">${escapeHtml(b.preview || '(no text)')}…</span>
           <span class="muted small">${new Date(b.createdAt).toLocaleDateString()}</span>
         </button>`).join('');
@@ -209,10 +212,13 @@
       const el = $('view-' + v);
       if (el) el.classList.toggle('hidden', v !== name);
     });
-    document.querySelectorAll('.nav-link[data-view]').forEach(link =>
-      link.classList.toggle('active', link.dataset.view === name));
+    document.querySelectorAll('.nav-link[data-view]').forEach(link => {
+      const on = link.dataset.view === name;
+      link.classList.toggle('active', on);
+      if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+    });
     if (window.location.hash !== '#' + name) history.replaceState({}, '', '#' + name);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     document.querySelectorAll('#view-' + name + ' .reveal').forEach(el => el.classList.add('revealed'));
     if (window.gsap) window.gsap.set('#view-' + name + ' .panel', { clearProps: 'opacity,transform' });
     if (window.ScrollTrigger) setTimeout(() => window.ScrollTrigger.refresh(), 80);
@@ -305,7 +311,7 @@
     if (!giveUsList) return;
     if (!list.length) { giveUsList.innerHTML = '<span class="muted">No extra prompts for this type.</span>'; return; }
     giveUsList.innerHTML = list.map(g => `
-      <button type="button" class="giveus-item ${g.present?'present':'missing'}" data-insert="${escapeHtml(g.insert||'')}" data-present="${g.present?'1':'0'}">
+      <button type="button" class="giveus-item ${g.present?'present':'missing'}" ${g.present?'disabled':''} data-insert="${escapeHtml(g.insert||'')}" data-present="${g.present?'1':'0'}">
         <span class="giveus-tick">${g.present ? '✓' : '+'}</span>
         <span class="giveus-label">${escapeHtml(g.label)}</span>
         <span class="giveus-hint">${g.present ? 'already mentioned' : 'click to add'}</span>
@@ -486,9 +492,9 @@
     $('cMissing').textContent = s.missing ?? r.items.filter(i=>i.status==='Missing').length;
     $('cContra').textContent = s.contradictions ?? (r.contradictions||[]).length;
     $('summaryPills').innerHTML = `
-      <span class="pill"><span style="color:var(--ok)">${s.confirmed||0}</span> confirmed</span>
-      <span class="pill"><span style="color:var(--warn)">${s.unclear||0}</span> unclear</span>
-      <span class="pill"><span style="color:var(--bad)">${s.missing||0}</span> missing</span>`;
+      <span class="pill"><span style="color:var(--green2)">${s.confirmed||0}</span> confirmed</span>
+      <span class="pill"><span style="color:var(--amber)">${s.unclear||0}</span> unclear</span>
+      <span class="pill"><span style="color:var(--red)">${s.missing||0}</span> missing</span>`;
   }
 
   function renderItems(r){
@@ -499,14 +505,14 @@
     if (!items.length) { list.innerHTML = '<div class="muted small" style="padding:10px 0">No items in this view.</div>'; return; }
     list.innerHTML = items.map(it => {
       const ev = it.evidence || {};
-      const evText = ev.verified ? `Evidence: "${escapeHtml(ev.quote)}" (${ev.match}, ${ev.start}-${ev.end})` : (it.status==='Missing' ? 'No source value to verify (missing).' : `Evidence unverified: ${escapeHtml(ev.reason||'not found')}`);
-      return `<div class="item-card ${state.selectedItemId===it.id?'selected':''}" data-id="${it.id}">
+      const evText = ev.verified ? `Evidence: "${escapeHtml(ev.quote)}" (${escapeHtml(ev.match)}, ${Number(ev.start)||0}-${Number(ev.end)||0})` : (it.status==='Missing' ? 'No source value to verify (missing).' : `Evidence unverified: ${escapeHtml(ev.reason||'not found')}`);
+      return `<div class="item-card ${state.selectedItemId===it.id?'selected':''}" data-id="${escapeHtml(it.id)}">
         <div class="item-top">
           <div>
             <div class="item-label">${escapeHtml(it.label)}</div>
             <div style="margin-top:6px"><span class="cat">${escapeHtml(it.category)}</span></div>
           </div>
-          <span class="badge ${it.status}">${it.status}</span>
+          <span class="badge ${escapeHtml(it.status)}">${escapeHtml(it.status)}</span>
         </div>
         <div class="item-val">${escapeHtml(it.value)}</div>
         <div class="item-meta">
@@ -514,9 +520,9 @@
           <div class="${ev.verified?'ev':'unverified'}">${evText}</div>
         </div>
         <div class="item-actions">
-          <button class="btn tiny ghost" data-action="locate" data-id="${it.id}">Show in source</button>
-          <button class="btn tiny ghost" data-action="edit" data-id="${it.id}">Edit</button>
-          <button class="btn tiny ghost" data-action="toggle" data-id="${it.id}">${it.status==='Confirmed'?'Mark unclear':'Mark confirmed'}</button>
+          <button class="btn tiny ghost" data-action="locate" data-id="${escapeHtml(it.id)}">Show in source</button>
+          <button class="btn tiny ghost" data-action="edit" data-id="${escapeHtml(it.id)}">Edit</button>
+          <button class="btn tiny ghost" data-action="toggle" data-id="${escapeHtml(it.id)}">${it.status==='Confirmed'?'Mark unclear':'Mark confirmed'}</button>
         </div>
       </div>`;
     }).join('');
@@ -531,7 +537,7 @@
     state.selectedItemId = id;
     renderItems(state.result);
     renderSource(state.result, id);
-    if (scroll) $('evidencePanel').scrollIntoView({behavior:'smooth', block:'nearest'});
+    if (scroll) $('evidencePanel').scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'nearest'});
   }
 
   function editItem(id){
@@ -560,7 +566,14 @@
   async function persistBrief(){
     if (!state.briefId) return;
     try {
-      await apiFetch(`/api/brief/${state.briefId}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ items: state.result.items }) });
+      const res = await apiFetch(`/api/brief/${state.briefId}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ items: state.result.items }) });
+      const data = await res.json().catch(()=>null);
+      // Editing an approved brief re-locks export server-side; mirror that locally
+      if (data && data.brief && data.brief.status !== 'approved' && state.result.status === 'approved') {
+        state.result.status = 'draft';
+        state.result.approvedSnapshot = null;
+        state.result.approvedAt = null;
+      }
     } catch(e) { /* non-blocking */ }
   }
 
@@ -569,7 +582,7 @@
     const list = r.contradictions || [];
     if (!list.length) { block.classList.add('hidden'); block.innerHTML=''; return; }
     block.classList.remove('hidden');
-    block.innerHTML = `<h4 style="margin:14px 0 10px;font-size:13px;color:#f0c2b8">Conflicts (unresolved — human decision required)</h4>` + list.map(c => `
+    block.innerHTML = `<h4 style="margin:14px 0 10px;font-size:13px;color:var(--red)">Conflicts (unresolved — human decision required)</h4>` + list.map(c => `
       <div class="contra-card">
         <div class="contra-title">${escapeHtml(c.type)} conflict — ${escapeHtml(c.status||'Unresolved')}</div>
         <div class="contra-quotes">
@@ -608,7 +621,7 @@
     } else {
       $('gatePrices').innerHTML = items.map(it=>`
         <div class="price-row"><label title="${escapeHtml(it.label)}">${escapeHtml(it.label)} <span class="muted">(${escapeHtml(it.category)})</span></label>
-        <input type="number" min="0" step="any" data-price-id="${it.id}" placeholder="Price" value="${prices[it.id] ?? ''}"></div>`).join('');
+        <input type="number" min="0" step="any" aria-label="Price for ${escapeHtml(it.label)}" data-price-id="${escapeHtml(it.id)}" placeholder="Price" value="${escapeHtml(prices[it.id] ?? '')}"></div>`).join('');
     }
     renderGateResult(r.gate);
   }
@@ -643,6 +656,13 @@
 
   $('btnApprove').addEventListener('click', async () => { if (window.briefWaveFrom) window.briefWaveFrom($('btnApprove'), [[29,92,58],[255,229,138],[184,134,47]]);
     if (!state.briefId) return;
+    // Approval floor (mirrors server): nothing confirmed -> warn, do not approve.
+    const _items = (state.result && state.result.items) || [];
+    const _confirmed = _items.filter(i => i.status === 'Confirmed' && !/^Excluded:/i.test(String(i.value||'')));
+    if (!_confirmed.some(i => i.category === 'deliverable') && _confirmed.length < 2) {
+      $('approveStatus').textContent = 'Cannot approve yet: nothing is confirmed. Confirm at least the deliverable from the client request first.';
+      return;
+    }
     if (!confirm('Approve this brief? This saves a Baseline Snapshot for scope checks. You can still edit, but exports should be regenerated.')) return;
     try {
       // persist edits first
@@ -653,7 +673,7 @@
       state.brief = data.brief; state.result.status='approved'; state.result.approvedAt=data.brief.approvedAt; state.result.approvedSnapshot=data.snapshot;
       $('approveStatus').textContent = `Approved ${new Date(data.brief.approvedAt).toLocaleString()}. Baseline snapshot saved.`; renderAll();
       celebrate($('btnApprove'), '✓ Approved', document.querySelectorAll('.grid .panel')[2], 'APPROVED ✓', 'green');
-    } catch(e){ alert(e.message); }
+    } catch(e){ $('approveStatus').textContent = e.message; }
   });
 
   async function downloadExport(format){
@@ -695,12 +715,12 @@
 
   // Tabs
   document.querySelectorAll('#statusTabs .tab').forEach(tab => tab.addEventListener('click', () => {
-    document.querySelectorAll('#statusTabs .tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('#statusTabs .tab').forEach(t=>{t.classList.remove('active');t.setAttribute('aria-selected','false');}); tab.setAttribute('aria-selected','true');
     tab.classList.add('active');
     state.activeTab = tab.dataset.tab;
     renderItems(state.result);
     if (state.activeTab === 'contradictions') {
-      $('contradictionsBlock').scrollIntoView({behavior:'smooth', block:'nearest'});
+      $('contradictionsBlock').scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'nearest'});
     }
   }));
 
@@ -762,7 +782,7 @@
       const it = (r.items||[]).find(x=>x.id===highlightId);
       const ev = it && it.evidence;
       if (ev && ev.verified && ev.end>ev.start) {
-        html = escapeHtml(src.slice(0,ev.start)) + `<mark class="mark-${it.status}">` + escapeHtml(src.slice(ev.start,ev.end)) + `</mark>` + escapeHtml(src.slice(ev.end));
+        html = escapeHtml(src.slice(0,ev.start)) + `<mark class="mark-${escapeHtml(it.status)}">` + escapeHtml(src.slice(ev.start,ev.end)) + `</mark>` + escapeHtml(src.slice(ev.end));
         $('sourcePreview').innerHTML = html;
         // scroll mark into view
         const mark = $('sourcePreview').querySelector('mark');
@@ -782,7 +802,7 @@
     for (const rg of merged){
       if (rg.start < pos) continue;
       out += escapeHtml(src.slice(pos, rg.start));
-      out += `<mark class="mark-${rg.status}">` + escapeHtml(src.slice(rg.start, rg.end)) + '</mark>';
+      out += `<mark class="mark-${escapeHtml(rg.status)}">` + escapeHtml(src.slice(rg.start, rg.end)) + '</mark>';
       pos = rg.end;
     }
     out += escapeHtml(src.slice(pos));
@@ -805,6 +825,10 @@
     setTimeout(() => sourceText.focus(), 450);
   });
   initMotion();
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    ['briefsModal','profileModal'].forEach(id => { const m=$(id); if (m && !m.classList.contains('hidden')) m.classList.add('hidden'); });
+  });
   showView(window.location.hash === '#workspace' ? 'workspace' : 'home');
   initAuth();
 })();

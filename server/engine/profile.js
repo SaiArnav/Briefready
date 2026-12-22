@@ -153,9 +153,9 @@ function domainChecklist(domain){
 
 function universalChecklist(){
   return [
-    {label:'Number of pages', key:'pages', test:s=>has(s,[/\b\d+\s*pages?\b/,/pages?/])},
-    {label:'Budget', key:'budget', test:s=>has(s,[/budget/,/rs\.?/,/\?/,/\$/,/\b\d+\s*k\b/])},
-    {label:'Deadline / launch date', key:'deadline', test:s=>has(s,[/deadline/,/launch/,/by\s+\d/,/jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/,/week|month|day/])},
+    {label:'Number of pages', key:'pages', test:s=>has(s,[/\b\d+\s*pages?\b/])},
+    {label:'Budget', key:'budget', test:s=>has(s,[/budget/,/rs\.?/,/\$/,/\b\d+\s*k\b/])},
+    {label:'Deadline / launch date', key:'deadline', test:s=>has(s,[/deadline/,/launch/,/by\s+\d/,/\b\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/,/diwali|eid|christmas/])},
     {label:'Who gives photos/text', key:'content', test:s=>has(s,[/content/,/photo/,/text/,/copy/,/images?/])},
     {label:'Approval contact / who decides', key:'approval', test:s=>has(s,[/approve/,/approval/,/contact person/,/decision/])}
   ];
@@ -235,8 +235,17 @@ function buildProfileQuestions(profile, items, contradictions, vagueFlags){
     qs.push({ id: uid('q'), priority, priorityLabel: sourceType, text:q.text, because:q.because, reason:q.because, sourceIds:[], sourceItemId:null, sourceType, profileKey:q.key||null });
   };
 
-  // Universal first
-  for(const q of universalQuestions()) add(q, 'universal', 1);
+  // Universal first, but never ask what the brief already confirms
+  const confirmedCat = c => (items||[]).some(i=>i.status==='Confirmed' && (i.category===c));
+  const confirmedLabel = re => (items||[]).some(i=>i.status==='Confirmed' && re.test(i.label||''));
+  const suppress = {
+    budget: confirmedCat('budget'),
+    deadline: confirmedCat('date'),
+    approver: confirmedLabel(/approval|primary contact/i),
+    done: confirmedCat('done_criteria'),
+    content_owner: confirmedLabel(/content responsibility/i)
+  };
+  for(const q of universalQuestions()){ if(!suppress[q.key]) add(q, 'universal', 1); }
   // Domain next
   for(const q of domainQuestions(domain)) add(q, 'domain', 2);
   // Role next

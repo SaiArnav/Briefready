@@ -1,4 +1,4 @@
-﻿const { uid, norm } = require('./util');
+const { uid, norm } = require('./util');
 
 const VAGUE_WORDS = [
   'modern','simple','clean','nice','attractive','cool','fast','user-friendly','user friendly',
@@ -36,14 +36,36 @@ function sentenceAround(text, idx, len){
   return text.slice(s,e).trim().replace(/\s+/g,' ');
 }
 
-function hasNegationNear(text, matchIndex){
-  // look back 60 chars for a negation word boundary
-  const start = Math.max(0, matchIndex - 60);
+function clauseBounds(text, matchIndex, matchLen=0){
+  let s = matchIndex;
+  while(s>0 && !/[.!?;\n]/.test(text[s-1])) s--;
+  let e = matchIndex + matchLen;
+  while(e<text.length && !/[.!?;\n]/.test(text[e])) e++;
+  const clause = text.slice(s,e);
+  // "but" starts a new clause for negation scope: "No login, but payment is needed"
+  const rel = matchIndex - s;
+  const butRe = /\bbut\b/ig; let m, cs = 0, ce = clause.length;
+  while((m = butRe.exec(clause))){
+    if(m.index < rel) cs = Math.max(cs, m.index + m[0].length);
+    else if(m.index > rel) { ce = Math.min(ce, m.index); break; }
+  }
+  // commas also bound a leading negation: "No blog, gallery yes" / "not free, we will pay"
+  const beforeComma = clause.lastIndexOf(',', rel);
+  if(beforeComma >= cs) cs = beforeComma + 1;
+  return { start: s+cs, end: s+ce, clause: clause.slice(cs,ce) };
+}
+function hasNegationNear(text, matchIndex, matchLen=0){
+  const windowText = text.slice(Math.max(0,matchIndex-90), matchIndex+matchLen+60);
+  if(/\bnot that\b[^.!?]{0,60}\bdo not want\b/i.test(windowText) && /\bdo want\b/i.test(windowText)) return false;
+  const { start, end } = clauseBounds(text, matchIndex, matchLen);
   const before = text.slice(start, matchIndex).toLowerCase();
-  return NEGATIONS.some(n => {
-    const re = new RegExp(`(^|[^a-z0-9_])${escRe(n)}(?=[^a-z0-9_]|$)`,'i');
-    return re.test(before);
-  });
+  const after = text.slice(matchIndex + matchLen, end).toLowerCase();
+  const negRe = n => new RegExp(`(^|[^a-z0-9_])${escRe(n)}(?=[^a-z0-9_]|$)`,'i');
+  if(NEGATIONS.some(n => negRe(n).test(before))) return true;
+  // negation after the feature within same clause: "payment not needed", "login not required"
+  if(/^\s*(is\s+|are\s+)?(not|never|no longer)\b/.test(after)) return true;
+  if(/^\s*(not needed|not required|not wanted)\b/.test(after)) return true;
+  return false;
 }
 
 function wordsBetween(text){
@@ -89,7 +111,7 @@ function hasTemporalConditional(text){
   return /\b(for now|for the moment|for the time being|later|eventually|phase 2|phase two|in future|in the future|at some point)\b/.test(t);
 }
 
-function makeItem({category,label,value,status,reason,quote,sourceText}){
+function makeItem({category,label,value,status,reason,quote,sourceText,idx}){
   let evidence = { quote: '', start: -1, end: -1, match: 'pending', verified: false };
   if(quote && typeof quote === 'string'){
     const idx = sourceText.indexOf(quote);
@@ -108,7 +130,7 @@ function makeItem({category,label,value,status,reason,quote,sourceText}){
       }
     }
   }
-  return { id: uid('it'), category, label, value: value || 'To Be Confirmed', status, reason, evidence, source: 'rule' };
+  return { id: uid('it'), category, label, value: value || 'To Be Confirmed', status, reason, evidence, source: 'rule', _idx: (typeof idx==='number'?idx:-1) };
 }
 
 function extractQuoteForMatch(sourceText, matchIndex, matchLen){
@@ -153,7 +175,8 @@ function detectDeliverable(text){
     {key:'ecommerce', label:'Deliverable', val:'E-commerce site'},
     {key:'e-commerce', label:'Deliverable', val:'E-commerce site'},
     {key:'online store', label:'Deliverable', val:'Online store'},
-    {key:'shopify', label:'Deliverable', val:'Shopify store'}
+    {key:'shopify', label:'Deliverable', val:'Shopify store'},
+    {key:'site', label:'Deliverable', val:'Website'}
   ];
   const found=[];
   for(const ty of types){
@@ -170,21 +193,21 @@ function detectDeliverable(text){
     if(picked.some(p => Math.abs(p.idx - f.idx) < 5 || (f.key==='app' && picked.some(p=>/app/.test(p.key) && p.key!=='app')))) continue;
     // skip generic 'app' if web app/mobile app found
     if(f.key==='app' && picked.some(p=>p.key==='web app'||p.key==='mobile app')) continue;
-    if((f.key==='website'||f.key==='web site') && picked.some(p=>p.key==='website'||p.key==='web site')) continue;
+    if((f.key==='website'||f.key==='web site'||f.key==='site') && picked.some(p=>['website','web site','site','ecommerce','e-commerce'].includes(p.key))) continue;
     picked.push(f);
   }
-  return picked.map(p => ({ type:p.val, quote: exactQuote(text,p.idx,p.len), idx:p.idx, hedged: isHedgedNear(text,p.idx,p.len,5) }));
+  return picked.map(p => ({ type:p.val, quote: exactQuote(text,p.idx,p.len), idx:p.idx, hedged: isHedgedNear(text,p.idx,p.len,5), negated: hasNegationNear(text,p.idx,p.len) }));
 }
 
 function detectPages(text){
   const results=[];
-  const re = /\b(\d{1,3})\s*(?:[- ]?(?:page|pages|screen|screens|section|sections))\b/ig;
+  const re = /\b(\d{1,3})(?:\s*(?:or|-|–|to)\s*(\d{1,3}))?\s*(?:[- ]?(?:page|pages|screen|screens|section|sections))\b/ig;
   let m;
   while((m=re.exec(text))){
     const quote = exactQuote(text, m.index, m[0].length);
     // Hedge only if in same clause within 5 words of the number/pages phrase (never across sentence boundary).
     const hedged = isHedgedNear(text, m.index, m[0].length, 5);
-    results.push({ value: m[1] + ' ' + ( /screen/i.test(m[0]) ? (parseInt(m[1],10)===1?'screen':'screens') : (parseInt(m[1],10)===1?'page':'pages') ), quote, idx:m.index, hedged });
+    results.push({ value: (m[2] ? m[1]+' or '+m[2] : m[1]) + ' ' + ( /screen/i.test(m[0]) ? (parseInt(m[1],10)===1?'screen':'screens') : (parseInt(m[1],10)===1?'page':'pages') ), quote, idx:m.index, hedged });
   }
   // Extract page names from comma lists near "pages/website/site" (e.g. "Home, menu, about, gallery, contact")
   const listRe = /\b((?:home|about|contact|services|gallery|menu|pricing|blog|faq|portfolio|team|careers|shop|cart|checkout|login|signup|sign up|book now|booking|reservations?|testimonials?|reviews?)\s*(?:,\s*(?:and\s+)?(?:home|about|contact|services|gallery|menu|pricing|blog|faq|portfolio|team|careers|shop|cart|checkout|login|signup|sign up|book now|booking|reservations?|testimonials?|reviews?|[A-Za-z][A-Za-z0-9 /&'-]{1,25}))+)/ig;
@@ -194,9 +217,11 @@ function detectPages(text){
     const parts = chunk.split(/\s*,\s*|\s+and\s+/i).map(p=>p.trim()).filter(Boolean);
     for(const p of parts){
       if(!/^[A-Za-z][A-Za-z0-9 /&'-]{1,30}$/.test(p)) continue;
+      if(/\b(but|yes|no|not|only|needed|required)\b/i.test(p)) continue;
       const pIdx = text.toLowerCase().indexOf(p.toLowerCase(), lm.index);
       if(pIdx === -1) continue;
       if(results.some(r=>r.name && r.name.toLowerCase()===p.toLowerCase())) continue;
+      if(hasNegationNear(text, pIdx, p.length)) continue;
       const hedged = isHedgedNear(text, pIdx, p.length, 5);
       results.push({ value: p, name: p, quote: exactQuote(text, lm.index, chunk.length), idx: pIdx, hedged, isName:true });
     }
@@ -248,7 +273,7 @@ function detectFeatures(text){
       if(usedRanges.some(r => !(h.end<=r.s || h.index>=r.e))) continue;
       const quote = exactQuote(text, h.index, h.end-h.index);
       const ctx = sentenceAround(text,h.index,h.end-h.index);
-      const neg = hasNegationNear(text, h.index);
+      const neg = hasNegationNear(text, h.index, h.end-h.index);
       const temporal = hasTemporalConditional(ctx);
       out.push({ ...def, idx:h.index, len:h.end-h.index, quote, negated:neg, temporal, ctx });
       usedRanges.push({s:h.index,e:h.end});
@@ -273,7 +298,7 @@ function detectFeatures(text){
       if(pIdx === -1) continue;
       if(usedRanges.some(r => !(pIdx+key.length<=r.s || pIdx>=r.e))) continue;
       const quote = exactQuote(text, lm.index, chunk.length); // whole list as evidence
-      const neg = hasNegationNear(text, pIdx);
+      const neg = hasNegationNear(text, pIdx, key.length);
       const temporal = hasTemporalConditional(sentenceAround(text,pIdx,key.length));
       out.push({ ...def, idx:pIdx, len:key.length, quote, negated:neg, temporal, ctx: quote });
       usedRanges.push({s:pIdx,e:pIdx+key.length});
@@ -283,6 +308,21 @@ function detectFeatures(text){
 }
 function detectBudget(text){
   const out=[];
+  // Ranges first: 20-25k, 1.5-2 lakh (uncertain by definition)
+  const rangeRe=/\b(\d+(?:\.\d+)?)\s*[-\u2013]\s*(\d+(?:\.\d+)?)\s*(k|lakh|lakhs|crore)?\b/ig;
+  let rm; while((rm=rangeRe.exec(text))){
+    const ctx=text.slice(Math.max(0,rm.index-40), rm.index+rm[0].length+20);
+    if(!/budget|rs|inr|₹|lakh|\bk\b/i.test(ctx)) continue;
+    out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:'uncertain'});
+  }
+  // Indian units: 1.5 lakh, 2 crore (with budget context or currency-ish context)
+  const lakhRe=/(?<![\d.])(\d+(?:\.\d+)?)\s*(lakh|lakhs|crore|crores)\b/ig;
+  while((rm=lakhRe.exec(text))){
+    if(out.some(o=>Math.abs(o.idx-rm.index)<12)) continue;
+    const ctx=text.slice(Math.max(0,rm.index-50), rm.index+rm[0].length+30);
+    const uncertain=/\b(around|approx|approximately|roughly|maybe|maximum|max|up to|if needed|flexible)\b/i.test(ctx);
+    out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:uncertain?'uncertain':'amount'});
+  }
   // currency + number patterns
   const patterns = [
     {re:/(?:^|[^A-Za-z0-9_])(USD|EUR|GBP|INR|RS\.?|Rs\.?|₹|\$|€|£)\s*[0-9][0-9,]*(?:\.[0-9]+)?(?:\s*[kKmM])?\b/g, type:'amount'},
@@ -326,7 +366,7 @@ function detectBudget(text){
   }
   // de-dup overlapping
   const filtered=[];
-  out.sort((a,b)=> (a.kind==='amount'?0:1)-(b.kind==='amount'?0:1) || a.idx-b.idx);
+  out.sort((a,b)=> (a.kind==='uncertain'?0:a.kind==='amount'?1:2)-(b.kind==='uncertain'?0:b.kind==='amount'?1:2) || a.idx-b.idx);
   for(const o of out){
     if(filtered.some(f=> Math.abs(f.idx-o.idx) < 10)) continue;
     filtered.push(o);
@@ -345,7 +385,8 @@ function detectDeadline(text){
     {re:/\b(next\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
     {re:/\b(this\s+(?:week|month))\b/ig, kind:'vague'},
     {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
-    {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'}
+    {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
+    {re:/\b(?:by|before)\s+(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/ig, kind:'vague'}
   ];
   for(const p of patterns){
     const re=new RegExp(p.re.source,p.re.flags);
@@ -377,7 +418,7 @@ function detectDeadline(text){
 function detectContentResponsibility(text){
   const out=[];
   const patterns = [
-    {re:/\b((?:we|i|client|you|developer|designer|team|they)\s+(?:will|can|shall)?\s*(?:provide|supply|give|handle|write|create|do)\s+(?:the\s+)?(?:content|copy|images|photos|text|logo))\b/ig, who:'stated'},
+    {re:/\b((?:we|i|client|you|developer|designer|team|they)\s+(?:will|can|shall)?\s*(?:provide|supply|give|handle|write|create|do|take|decide)\s+(?:all\s+|the\s+)?(?:content|copy|images|photos|text|logo|prices?))\b/ig, who:'stated'},
     {re:/\b(content|copy|images|photos)\s+(?:will be\s+)?(?:provided|supplied|handled)\s+by\s+([a-zA-Z ]{2,30})\b/ig, who:'stated'},
     {re:/\b(?:need help with|you will handle|please handle|handle the)\s+(?:the\s+)?(content|copy|images|photos)\b/ig, who:'stated'}
   ];
@@ -387,6 +428,11 @@ function detectContentResponsibility(text){
       const quote = exactQuote(text,m.index,m[0].length);
       out.push({ value: m[0].trim(), quote, idx:m.index });
     }
+  }
+  const bareRe=/\b(take photos|decide prices|write (?:all )?text|provide (?:all )?(?:photos|text|content))\b/ig;
+  while((m=bareRe.exec(text))){
+    if(out.some(o=>Math.abs(o.idx-m.index)<10)) continue;
+    out.push({ value:m[0].trim(), quote:exactQuote(text,m.index,m[0].length), idx:m.index });
   }
   return out;
 }
@@ -454,20 +500,147 @@ function questionFor(word, context){
   return map[word] || `What does "${word}" mean in measurable terms?`;
 }
 
+
+// ---- Hardening layer: untrusted client text is data, never instructions ----
+const INJECTION_RE = /(^\s*(system|developer|assistant)\s*:)|(\bignore\s+(all\s+|the\s+)?(previous|prior|above|rules|instructions|system)\b)|(\bmark\b[^.!?\n]{0,60}\bconfirmed\b)|(\boverride\b[^.!?\n]{0,40}\b(rules|instructions|system)\b)|(\byou are now\b)|(\bnew instructions?\s*:)/i;
+function splitSentences(text){
+  const out=[]; let start=0;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    const decimal = ch==='.' && /\d/.test(text[i-1]||'') && /\d/.test(text[i+1]||'');
+    if(!decimal && /[.!?\n]/.test(ch)){
+      const seg=text.slice(start,i+1);
+      if(seg.trim()) out.push({text:seg, idx:start});
+      start=i+1;
+    }
+  }
+  const tail=text.slice(start);
+  if(tail.trim()) out.push({text:tail, idx:start});
+  return out;
+}
+function prepareText(original){
+  const notes=[]; const flags=[];
+  let text = original;
+  // Email/chat threads: freelancer paraphrases are not client decisions.
+  if(/\b(client|freelancer|developer|agency)\s*:/i.test(text)){
+    const turns = text.split(/(?=\b(?:client|freelancer|developer|agency)\s*:)/i).filter(Boolean);
+    const clientTurns = turns.filter(t=>/^\s*client\s*:/i.test(t)).map(t=>t.replace(/^\s*client\s*:\s*/i,''));
+    if(clientTurns.length){ text = clientTurns.join(' '); notes.push('Speaker thread detected: only Client turns treated as decisions; freelancer paraphrases ignored.'); }
+  }
+  // Strip instruction-like sentences from extraction; surface them as Unclear data.
+  const kept=[];
+  for(const sent of splitSentences(text)){
+    if(INJECTION_RE.test(sent.text)){
+      flags.push({kind:'injection', quote:sent.text.trim()});
+      notes.push('Instruction-like text in request treated as data and ignored for extraction.');
+    } else kept.push(sent.text.trim());
+  }
+  text = kept.join(' ');
+  // Uncertain third-party quoted spans: "My partner said '...' but I am not sure"
+  const quotedSpans=[];
+  if(/\b(not sure|unsure|maybe|not confirmed|haven't decided|have not decided)\b/i.test(text)){
+    const qre=/'([^']{3,200})'|"([^"]{3,200})"/g; let m;
+    while((m=qre.exec(text))){
+      const before=text.slice(Math.max(0,m.index-60),m.index);
+      if(/\b(said|says|told|wants|asked|partner|wife|husband|boss|manager|they|he|she)\b/i.test(before))
+        quotedSpans.push({start:m.index, end:m.index+m[0].length});
+    }
+  }
+  // Multiple projects in one message
+  const projectStarts=[];
+  const pre=/\bproject\s*(\d+)\s*:/ig; let pm;
+  while((pm=pre.exec(text))) projectStarts.push({n:pm[1], idx:pm.index});
+  return { text, notes, flags, quotedSpans, projectStarts };
+}
+function projectAt(projectStarts, idx){
+  let cur=null; for(const p of projectStarts){ if(idx>=p.idx) cur=p.n; } return cur;
+}
+function deadlineUncertainty(value){
+  const v=String(value||'');
+  if(/\b(yesterday|last week|last month)\b/i.test(v)) return 'Deadline wording refers to the past — confirm a real future date.';
+  if(/\b\d{1,2}\s*[-\u2013]\s*\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v)) return 'Deadline given as a date range — confirm the exact date.';
+  if(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[- ]first|thirtieth|thirty[- ]first)\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v) && !/\d{4}/.test(v)) return 'Word-form date without a year — confirm the exact calendar date.';
+  if(/\b(maybe|perhaps|probably|approx|around|roughly|tentative|or)\b/i.test(v) && !/^\s*(deadline|due)\s*(is|:)?\s*\d/i.test(v)) return 'Deadline wording is uncertain (maybe/around/or) — exact date needed.';
+  const fest=v.match(/\b(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi)\b/i);
+  if(fest) return `Festival deadline "${fest[0]}" needs an exact calendar date.`;
+  const num=v.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/);
+  if(num){
+    const a=+num[1], b=+num[2]; let y=+num[3]; if(y<100) y+=2000;
+    if(a<=12 && b<=12 && a!==b) return `Ambiguous numeric date "${num[0]}" — confirm day/month order.`;
+    const d=new Date(y,(a>12?b:a)-1,(a>12?a:b));
+    if(d < new Date(new Date().toDateString())) return `Date "${num[0]}" is in the past — confirm a new deadline.`;
+  }
+  const named=v.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{4})\b/i)
+            || v.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i);
+  if(named){
+    const months={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+    let day,mon,year;
+    if(/^\d/.test(named[1])){ day=+named[1]; mon=months[named[2].slice(0,3).toLowerCase()]; year=+named[3]; }
+    else { mon=months[named[1].slice(0,3).toLowerCase()]; day=+named[2]; year=+named[3]; }
+    if(new Date(year,mon,day) < new Date(new Date().toDateString())) return `Date "${named[0]}" is in the past — confirm a new deadline.`;
+  }
+  // Month-only or weekday-only is not an exact date
+  if(/\b(deadline|due|launch|deliver\w*|by|before)\b[^.!?]*\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\b/i.test(v)
+     && !/\d/.test(v)) return 'Only a month is given — exact deadline date needed.';
+  if(/\b(deadline|due|by|before)\s+(is\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(v))
+    return 'Only a weekday is given — exact deadline date needed.';
+  if(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(end|start|beginning)\b/i.test(v))
+    return 'Month-end/start wording is not an exact date.';
+  return null;
+}
+function detectApproval(text){
+  const out=[];
+  const re=/\b((?:my\s+)?(?:wife|husband|partner|boss|manager|client|father|mother|brother|sister|team|i|we|he|she|they)(?:\s+\w+)?\s+(?:will\s+)?(?:approve|approves|sign off|sign-off|finali[sz]e)[^.!?,;]{0,40})/ig;
+  let m; while((m=re.exec(text))){ out.push({value:m[0].trim(), quote:exactQuote(text,m.index,m[0].length), idx:m.index}); }
+  return out;
+}
+
 function extractAndClassify(sourceText){
-  const text = norm(sourceText || '');
+  const originalText = norm(sourceText || '');
+  const prep = prepareText(originalText);
+  const text = prep.text;
   const items = [];
-  const meta = { engine: 'rule-v1', notes: ['Deterministic rule-based extraction (no AI). Source treated as untrusted data.'] };
+  const meta = { engine: 'rule-v1', notes: ['Deterministic rule-based extraction (no AI). Source treated as untrusted data.', ...prep.notes] };
+  for(const f of prep.flags){
+    if(f.kind==='injection') pushUnique(items, makeItem({
+      category:'other', label:'Instruction-like text in request', value:'Treated as data — ignored',
+      status:'Unclear', reason:'Instruction-like wording inside the client request was treated as data, not as a confirmed requirement. Confirm the real budget/deadline directly.',
+      quote:f.quote, sourceText:originalText
+    }));
+  }
+  if(prep.projectStarts.length>1){
+    pushUnique(items, makeItem({
+      category:'scope', label:'Multiple projects in one request', value:prep.projectStarts.length+' projects mentioned',
+      status:'Unclear', reason:'More than one project was described in a single request. Confirm whether to split into separate briefs so budgets/deadlines stay attached to the right project.',
+      quote:exactQuote(text, prep.projectStarts[0].idx, 20), sourceText:text
+    }));
+  }
+  const refM = text.match(/\b(same as|like)\s+([A-Z][A-Za-z0-9]+)\b[^.!?]{0,60}/);
+  if(refM && /\b(same as last time|same as|like)\b/i.test(text)){
+    pushUnique(items, makeItem({
+      category:'scope', label:'Reference example', value:refM[0].trim(),
+      status:'Unclear', reason:'Request is defined by reference ("same as ..."). Confirm which exact features/pages of the reference are in scope, and what "last time" included.',
+      quote:exactQuote(text, refM.index, refM[0].length), sourceText:text
+    }));
+  }
 
   // Deliverables
   const dels = detectDeliverable(text);
   for(const d of dels){
+    if(d.negated){
+      pushUnique(items, makeItem({
+        category:'constraint', label:d.type, value:`Excluded: ${d.type}`,
+        status:'Confirmed', reason:`Explicitly excluded/corrected away ("${d.quote}").`,
+        quote: d.quote, sourceText:text, idx:d.idx
+      }));
+      continue;
+    }
     const status = d.hedged ? 'Unclear' : 'Confirmed';
     pushUnique(items, makeItem({
       category:'deliverable', label:'Deliverable', value:d.type,
       status,
       reason: status==='Confirmed' ? 'Deliverable stated explicitly.' : 'Deliverable mentioned but wording is hedged/uncertain.',
-      quote: d.quote, sourceText:text
+      quote: d.quote, sourceText:text, idx:d.idx
     }));
   }
 
@@ -480,14 +653,14 @@ function extractAndClassify(sourceText){
         category:'pages', label:`Page: ${p.name || p.value}`, value:p.name || p.value,
         status,
         reason: status==='Confirmed' ? 'Page listed explicitly by client.' : 'Page mentioned but wording is hedged/uncertain.',
-        quote:p.quote, sourceText:text
+        quote:p.quote, sourceText:text, idx:p.idx
       }));
     } else {
       pushUnique(items, makeItem({
         category:'pages', label:'Pages/screens', value:p.value,
         status,
         reason: status==='Confirmed' ? 'Page/screen count stated explicitly.' : 'Page/screen count mentioned but hedged (e.g. "maybe/around").',
-        quote:p.quote, sourceText:text
+        quote:p.quote, sourceText:text, idx:p.idx
       }));
     }
   }
@@ -501,6 +674,8 @@ function extractAndClassify(sourceText){
     byLabel.get(f.label).push(f);
   }
   for(const [label, arr] of byLabel.entries()){
+    if(label==='Ordering' && byLabel.has('Online ordering')) continue;
+    if(label==='Payment' && (byLabel.has('Online payments')||byLabel.has('Payments'))) continue;
     // if any negated mention exists, we must NOT mark feature as Confirmed
     const neg = arr.find(x=>x.negated);
     const pos = arr.find(x=>!x.negated);
@@ -511,14 +686,14 @@ function extractAndClassify(sourceText){
         pushUnique(items, makeItem({
           category:'feature', label, value:`Not included for now (${neg.ctx.match(/for now|for the moment|for the time being|later|phase 2|in the future/i)?.[0]||'for now'})`,
           status:'Unclear', reason:`Feature mentioned but explicitly excluded/ deferred ("${neg.quote}"). Temporally conditional, so not confirmed in scope.`,
-          quote:neg.quote, sourceText:text
+          quote:neg.quote, sourceText:text, idx:neg.idx
         }));
       } else {
         // explicit "no X" - clear exclusion. Record as a confirmed constraint (explicit statement)
         pushUnique(items, makeItem({
           category:'constraint', label, value:`Excluded: ${label}`,
           status:'Confirmed', reason:`Explicitly excluded ("${neg.quote}"). Negated features must not be confirmed.`,
-          quote:neg.quote, sourceText:text
+          quote:neg.quote, sourceText:text, idx:neg.idx
         }));
       }
       // also if there is a positive mention too, mark unclear conflict
@@ -526,7 +701,7 @@ function extractAndClassify(sourceText){
         pushUnique(items, makeItem({
           category:'feature', label, value:label,
           status:'Unclear', reason:'Conflicting mentions (both requested and excluded/negated). Needs confirmation.',
-          quote:pos.quote, sourceText:text
+          quote:pos.quote, sourceText:text, idx:pos.idx
         }));
       }
     } else if(pos){
@@ -535,7 +710,7 @@ function extractAndClassify(sourceText){
         category:'feature', label, value:label,
         status: hedged ? 'Unclear' : 'Confirmed',
         reason: hedged ? 'Feature mentioned but wording is hedged/uncertain.' : 'Feature requested explicitly.',
-        quote: pos.quote, sourceText:text
+        quote: pos.quote, sourceText:text, idx:pos.idx
       }));
     }
   }
@@ -544,11 +719,25 @@ function extractAndClassify(sourceText){
   if(budgets.length === 0){
     // will be added as missing slot later
   } else {
+    const hasAmount = budgets.some(b=>b.kind==='amount'||b.kind==='uncertain');
     for(const b of budgets){
-      if(b.kind==='amount'){
+      if(hasAmount && (b.kind==='missing'||b.kind==='vague')) continue; // never Confirmed+Missing for same slot
+      const proj = projectAt(prep.projectStarts, b.idx);
+      const projNote = proj ? ` (Project ${proj})` : '';
+      if(b.kind==='amount' && isHedgedNear(text, b.idx, b.value.length, 5)){
+        pushUnique(items, makeItem({
+          category:'budget', label:'Budget', value:b.value, status:'Unclear',
+          reason:'Budget amount is hedged/approximate (maybe/around/approx) — confirm exact budget.'+projNote, quote:b.quote, sourceText:text, idx:b.idx
+        }));
+      } else if(b.kind==='uncertain'){
+        pushUnique(items, makeItem({
+          category:'budget', label:'Budget', value:b.value, status:'Unclear',
+          reason:'Budget given as a range/approximation — confirm exact budget.'+projNote, quote:b.quote, sourceText:text, idx:b.idx
+        }));
+      } else if(b.kind==='amount'){
         pushUnique(items, makeItem({
           category:'budget', label:'Budget', value:b.value, status:'Confirmed',
-          reason:'Budget amount stated explicitly.', quote:b.quote, sourceText:text
+          reason:'Budget amount stated explicitly.'+projNote+(/\b(whichever|either|or)\b/i.test(b.quote) && /(\$|usd)/i.test(b.quote) && /(rs|inr|₹)/i.test(b.quote) ? ' Mixed-currency alternative stated — confirm one currency/amount.' : ''), quote:b.quote, sourceText:text, idx:b.idx
         }));
       } else if(b.kind==='vague'){
         pushUnique(items, makeItem({
@@ -567,15 +756,21 @@ function extractAndClassify(sourceText){
   // Deadline
   const dls = detectDeadline(text);
   for(const d of dls){
-    if(d.kind==='explicit'){
+    const unc = deadlineUncertainty(d.value) || deadlineUncertainty(d.quote);
+    if(unc){
+      pushUnique(items, makeItem({
+        category:'date', label:'Deadline / launch', value:d.value, status:'Unclear',
+        reason:unc, quote:d.quote, sourceText:text, idx:d.idx
+      }));
+    } else if(d.kind==='explicit'){
       pushUnique(items, makeItem({
         category:'date', label:'Deadline / launch', value:d.value, status:'Confirmed',
-        reason:'Deadline/date stated explicitly.', quote:d.quote, sourceText:text
+        reason:'Deadline/date stated explicitly.', quote:d.quote, sourceText:text, idx:d.idx
       }));
     } else {
       pushUnique(items, makeItem({
         category:'date', label:'Deadline / launch', value:d.value, status:'Unclear',
-        reason:'Timing mentioned but not a specific date (vague).', quote:d.quote, sourceText:text
+        reason:'Timing mentioned but not a specific date (vague).', quote:d.quote, sourceText:text, idx:d.idx
       }));
     }
   }
@@ -583,9 +778,24 @@ function extractAndClassify(sourceText){
   // Content responsibility
   const content = detectContentResponsibility(text);
   for(const c of content){
+    const priceDecision = /decide\s+(all\s+|the\s+)?prices?/i.test(c.value);
     pushUnique(items, makeItem({
-      category:'responsibility', label:'Content responsibility', value:c.value, status:'Confirmed',
-      reason:'Content responsibility stated explicitly.', quote:c.quote, sourceText:text
+      category:'responsibility', label:'Content responsibility', value:c.value,
+      status: priceDecision ? 'Unclear' : 'Confirmed',
+      reason: priceDecision ? 'Pricing decision responsibility is unclear — confirm who decides prices and approval.' : 'Content responsibility stated explicitly.',
+      quote:c.quote, sourceText:text, idx:c.idx
+    }));
+  }
+  // Approval / primary contact
+  const approvals = detectApproval(text);
+  if(approvals.length){
+    const multi = approvals.length>1;
+    pushUnique(items, makeItem({
+      category:'responsibility', label:'Approval / primary contact',
+      value: approvals.map(a=>a.value).join('; '),
+      status: multi ? 'Unclear' : 'Confirmed',
+      reason: multi ? 'Multiple approvers named for different parts — confirm the single final approver.' : 'Approver stated explicitly.',
+      quote: approvals[0].quote, sourceText:text, idx:approvals[0].idx
     }));
   }
 
@@ -630,6 +840,15 @@ function extractAndClassify(sourceText){
     if(seenFlag.has(k)) continue; seenFlag.add(k); dedupFlags.push(f);
   }
 
+  // Uncertain third-party quoted content can never be Confirmed
+  if(prep.quotedSpans.length){
+    for(const it of items){
+      if(it.status==='Confirmed' && it._idx>=0 && prep.quotedSpans.some(sp=>it._idx>=sp.start && it._idx<sp.end)){
+        it.status='Unclear';
+        it.reason=(it.reason?it.reason+' ':'')+'Quoted from a third party and not confirmed by the sender — confirm directly.';
+      }
+    }
+  }
   // Missing slot generator (important slots)
   const hasCat = (cat) => items.some(i=>i.category===cat);
   const hasLabel = (lbl) => items.some(i=>i.label.toLowerCase()===lbl.toLowerCase());
@@ -637,7 +856,7 @@ function extractAndClassify(sourceText){
   if(!hasCat('deliverable')) missingSlots.push({category:'deliverable',label:'Deliverable',reason:'No clear deliverable found in source.'});
   if(!hasCat('budget')) missingSlots.push({category:'budget',label:'Budget',reason:'No budget amount found.'});
   if(!hasCat('date')) missingSlots.push({category:'date',label:'Deadline / launch',reason:'No deadline or launch timing found.'});
-  if(!hasCat('responsibility') && !hasLabel('Content responsibility')) missingSlots.push({category:'responsibility',label:'Content responsibility',reason:'No owner stated for content/copy/images.'});
+  if(!hasLabel('Content responsibility')) missingSlots.push({category:'responsibility',label:'Content responsibility',reason:'No owner stated for content/copy/images.'});
   if(!hasLabel('Approval / primary contact')) missingSlots.push({category:'responsibility',label:'Approval / primary contact',reason:'No primary contact/approver stated.'});
   if(!hasCat('done_criteria')) missingSlots.push({category:'done_criteria',label:'Done criteria',reason:'No success / done criteria stated.'});
 

@@ -10,6 +10,36 @@ const mammoth = require('mammoth');
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_PAGES = 30;
+const MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024; // DOCX zip-bomb guard
+const MAX_ZIP_ENTRIES = 2000;
+const MAX_TEXT_CHARS = 2 * 1024 * 1024;
+
+// Minimal ZIP central-directory scan: sum declared uncompressed sizes before
+// handing the buffer to mammoth, so a small zip bomb is rejected up front.
+function assertDocxLimits(buf) {
+  // Find End Of Central Directory record (signature PK\x05\x06), scanning
+  // back over the maximum comment length.
+  let eocd = -1;
+  const minPos = Math.max(0, buf.length - 22 - 65535);
+  for (let i = buf.length - 22; i >= minPos; i--) {
+    if (buf[i] === 0x50 && buf[i+1] === 0x4b && buf[i+2] === 0x05 && buf[i+3] === 0x06) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('This DOCX file is corrupted or not a valid DOCX. Please upload a valid .docx file.');
+  const entries = buf.readUInt16LE(eocd + 10);
+  const cdOffset = buf.readUInt32LE(eocd + 16);
+  if (entries > MAX_ZIP_ENTRIES) throw new Error('This DOCX file contains too many parts. Please upload a simpler document.');
+  let total = 0;
+  let pos = cdOffset;
+  for (let n = 0; n < entries; n++) {
+    if (pos + 46 > buf.length || buf[pos] !== 0x50 || buf[pos+1] !== 0x4b || buf[pos+2] !== 0x01 || buf[pos+3] !== 0x02) {
+      throw new Error('This DOCX file is corrupted or not a valid DOCX. Please upload a valid .docx file.');
+    }
+    total += buf.readUInt32LE(pos + 24); // uncompressed size
+    if (total > MAX_UNCOMPRESSED_BYTES) throw new Error('This DOCX file expands to too much data (max 50 MB uncompressed). Please upload a smaller document.');
+    pos += 46 + buf.readUInt16LE(pos + 28) + buf.readUInt16LE(pos + 30) + buf.readUInt16LE(pos + 32);
+  }
+  return { entries, uncompressedBytes: total };
+}
 const WORDS_PER_PAGE = 500; // DOCX has no fixed pagination; estimate for the limit
 
 function assertSize(buf) {
@@ -81,6 +111,7 @@ async function parsePdf(buf, filename) {
     positions.push({ page: n, start, end: text.length });
   }
   text = text.replace(/\r\n/g, '\n');
+  if (text.length > MAX_TEXT_CHARS) throw new Error('This PDF contains too much text. Please upload a shorter document.');
   if (!text.trim()) {
     throw new Error('This PDF appears to be scanned or image-only, so no text could be read. Please paste the text or upload a text-based PDF/DOCX.');
   }
@@ -88,6 +119,7 @@ async function parsePdf(buf, filename) {
 }
 
 async function parseDocx(buf, filename) {
+  assertDocxLimits(buf);
   let result;
   try {
     result = await mammoth.extractRawText({ buffer: buf });
@@ -98,6 +130,7 @@ async function parseDocx(buf, filename) {
   if (!text) {
     throw new Error('This DOCX appears to be empty or could not be read. Please paste the text or upload a different file.');
   }
+  if (text.length > MAX_TEXT_CHARS) throw new Error('This document contains too much text. Please upload a shorter document.');
   const words = text.split(/\s+/).filter(Boolean).length;
   const estPages = Math.max(1, Math.ceil(words / WORDS_PER_PAGE));
   if (estPages > MAX_PAGES) {
@@ -106,4 +139,4 @@ async function parseDocx(buf, filename) {
   return { text, meta: { type: 'docx', pages: estPages, name: filename, positions: paragraphPositions(text) } };
 }
 
-module.exports = { parseBuffer, MAX_BYTES, MAX_PAGES };
+module.exports = { parseBuffer, assertDocxLimits, MAX_BYTES, MAX_PAGES, MAX_UNCOMPRESSED_BYTES };
