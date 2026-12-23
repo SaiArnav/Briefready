@@ -708,5 +708,28 @@ total++; pass += test('Delivery relevance: ordering with area -> Confirmed/prese
 });
 
 console.log(`
+total++; pass += test('Deadline: festival is Unclear, no budget bleed into value', () => {
+  const r = analyze('Launch before the festival, budget 50000. Need website 5 pages.', { role:'freelancer', domain:'general' });
+  const d = r.items.find(i=>i.category==='date');
+  assert(d && d.status==='Unclear', 'festival deadline must be Unclear, got '+(d&&d.status));
+  assert(!/budget/i.test(d.value), 'deadline value must not contain budget text: '+d.value);
+});
+
+total++; pass += test('Deadline: explicit date after launch/target/ship confirms', () => {
+  for (const t of ['Launch 1 Feb 2027. Need website.','launch 10 Jan 2027. Need website.','Target date 9 Sep 2027. Need website.','Ship it 7 July 2027. Need website.','Ready by 2027-02-01. Need website.']) {
+    const r = analyze(t, { role:'freelancer', domain:'general' });
+    const d = r.items.find(i=>i.category==='date');
+    assert(d && d.status==='Confirmed', t+' should confirm, got '+(d&&d.status+': '+d.value));
+  }
+});
+
+total++; pass += test('Deadline: vague month forms stay Unclear', () => {
+  for (const t of ['Launch mid-January. Need website.','Ready early February. Need website.','Launch Feb 2027. Need website.','Launch around 10 Jan 2027. Need website.']) {
+    const r = analyze(t, { role:'freelancer', domain:'general' });
+    const d = r.items.find(i=>i.category==='date');
+    assert(d && d.status==='Unclear', t+' should be Unclear, got '+(d&&d.status+': '+d.value));
+  }
+});
+
 ${pass}/${total} tests passed`);
 process.exit(pass===total ? 0 : 1);
