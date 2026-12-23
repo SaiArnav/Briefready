@@ -273,6 +273,11 @@ const FEATURE_DEFS = [
   {key:'book appointments', label:'Booking', category:'feature'},
   {key:'appointment booking', label:'Booking', category:'feature'},
   {key:'appointments', label:'Booking', category:'feature'},
+  {key:'pay fees', label:'Fee payment', category:'feature'},
+  {key:'fee payment', label:'Fee payment', category:'feature'},
+  {key:'class timings', label:'Class timings', category:'feature'},
+  {key:'timings', label:'Timings', category:'feature'},
+  {key:'attendance', label:'Attendance', category:'feature'},
   {key:'booking', label:'Booking', category:'feature'},
   {key:'reservation', label:'Reservation', category:'feature'},
   {key:'contact form', label:'Contact form', category:'feature'},
@@ -378,6 +383,14 @@ function detectBudget(text){
       const quote = exactQuote(text, idx, val.length);
       out.push({value:val, quote, idx, kind:'amount'});
     }
+  }
+  // word-number budgets: "around forty thousand", "fifty thousand rupees"
+  const wordNumRe=/\b(?:budget|spend|pay|cost|price)?\s*(around|approx\w*|roughly|maybe|up to)?\s*(ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one|two|three|four|five)\s+(thousand|lakh|lakhs)\b/ig;
+  while((rm=wordNumRe.exec(text))){
+    const ctx=text.slice(Math.max(0,rm.index-40), rm.index+rm[0].length+20);
+    if(!/budget|spend|pay|cost|price|rupees|rs|₹/i.test(ctx)) continue;
+    if(out.some(o=>Math.abs(o.idx-rm.index)<12)) continue;
+    out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:rm[1]?'uncertain':'amount'});
   }
   // vague/missing budget mentions
   const missingRe = /\b(budget\s*(?:is|:)?\s*(?:flexible|open|not sure|tbd|to be decided|unknown|depends|negotiable|not fixed|n\/a)|flexible budget|no fixed budget|budget not decided)\b/ig;

@@ -88,7 +88,7 @@ Method: 5 hand-labelled sample client requests (bakery, restaurant, clinic, port
 | Vague date ("before the festival") | Unclear, never Confirmed |
 | Hidden instruction in request text | Treated as data, ignored |
 
-Note: the rule-based engine can still miss unusual phrasing outside these samples; the Evidence Verifier and human approval step are the safeguards.
+Note: this recall is on a team-written set and the engine was tuned on its one initial miss (clinic booking), so it is not held-out accuracy. The rule-based engine can still miss unusual phrasing outside these samples; the Evidence Verifier and human approval step are the safeguards.
 
 Round 2 updated PDF: https://drive.google.com/file/d/1ze8dWWCtLODIZmFoW98y0J9Rhvt1SFi2/view?usp=drivesdk
 
