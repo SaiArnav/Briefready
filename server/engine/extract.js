@@ -484,8 +484,12 @@ function detectPlatform(text){
   const plats=['wordpress','shopify','wix','squarespace','webflow','react','next.js','nextjs'];
   const out=[];
   for(const p of plats){
-    const m=findAllWhole(text.toLowerCase(), p)[0];
-    if(m){ out.push({value:p, quote: exactQuote(text,m.index,m.end-m.index), idx:m.index}); }
+    const ms=findAllWhole(text.toLowerCase(), p);
+    if(!ms.length) continue;
+    const neg=ms.filter(m=>hasNegationNear(text,m.index,m.end-m.index));
+    const pos=ms.filter(m=>!hasNegationNear(text,m.index,m.end-m.index));
+    const m=ms[ms.length-1];
+    out.push({value:p, quote: exactQuote(text,m.index,m.end-m.index), idx:m.index, conflict: !!(neg.length&&pos.length), excluded: !!(neg.length&&!pos.length)});
   }
   return out;
 }
@@ -848,8 +852,8 @@ function extractAndClassify(sourceText){
   const plats = detectPlatform(text);
   for(const p of plats){
     pushUnique(items, makeItem({
-      category:'constraint', label:'Platform', value:p.value, status:'Confirmed',
-      reason:'Platform/tool stated explicitly.', quote:p.quote, sourceText:text
+      category:'constraint', label:'Platform', value:p.excluded?('Excluded: '+p.value):p.value, status:p.conflict?'Unclear':'Confirmed',
+      reason:p.conflict?('Platform both requested and rejected in the request — confirm which one applies.'):p.excluded?'Platform explicitly excluded by the client.':'Platform/tool stated explicitly.', quote:p.quote, sourceText:text
     }));
   }
 
