@@ -315,6 +315,56 @@ total++; pass += test('Profile: switching profile updates questions; General+Gen
   assert(textsFR.some(t=>t.includes('payment')), 'freelancer role should include payment terms');
 });
 
+
+// TEST: GiveUs ticks come from analysis results (not raw/empty starter labels)
+total++; pass += test('GiveUs: vague app text -> all missing after analysis', () => {
+  const r = analyze('Need a cool modern app, simple and fast. Make it professional and user-friendly. ASAP. Cheap if possible.', { role:'general', domain:'general' });
+  const giveUs = r.profile.giveUs || [];
+  assert(giveUs.length > 0, 'giveUs should exist');
+  assert(giveUs.every(g=>g.present===false), 'all giveUs should be false for vague text: ' + JSON.stringify(giveUs.filter(g=>g.present)));
+});
+
+total++; pass += test('GiveUs: Priya restaurant text ticks from analysis evidence', () => {
+  const r = analyze(sample, { role:'general', domain:'restaurant' });
+  const map = {}; (r.profile.giveUs||[]).forEach(g=>{ map[g.key]=g.present; });
+  assert(map.pages===true, 'pages should tick');
+  assert(map.booking===true, 'booking should tick');
+  assert(map.domain===false, 'domain should not tick');
+  assert(map.address===false, 'address should not tick');
+  assert(map.phone===false, 'phone should not tick');
+  assert(map.social===false, 'social should not tick');
+  assert(map.logo===false, 'logo should not tick');
+});
+
+total++; pass += test('GiveUs: bakery text ticks pages/booking/photos from analysis', () => {
+  const text = '5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact. We will provide photos and text. Online booking form needed.';
+  const r = analyze(text, { role:'client_owner', domain:'restaurant' });
+  const map = {}; (r.profile.giveUs||[]).forEach(g=>{ map[g.key]=g.present; });
+  assert(map.pages===true, 'pages should tick');
+  assert(map.booking===true, 'booking should tick');
+  assert(map.photos===true, 'photos should tick');
+});
+
+total++; pass += test('GiveUs: phone and domain tick from real values in analysis', () => {
+  const r = analyze('Phone: 9876543210\nDomain name: bakery.in\nNeed a 5 page bakery website.', { role:'general', domain:'restaurant' });
+  const map = {}; (r.profile.giveUs||[]).forEach(g=>{ map[g.key]=g.present; });
+  assert(map.phone===true, 'phone should tick');
+  assert(map.domain===true, 'domain should tick');
+});
+
+total++; pass += test('GiveUs: empty starter lines stay missing after analysis', () => {
+  const text = 'Need a bakery website.\nDomain name: \nBusiness address: \nPhone: \nSocial links: \nLogo: (ready / need help)\nPhotos: (ready / need help)\nBooking needed: (yes/no)\n';
+  const r = analyze(text, { role:'general', domain:'restaurant' });
+  const map = {}; (r.profile.giveUs||[]).forEach(g=>{ map[g.key]=g.present; });
+  assert(map.domain===false, 'empty domain should be missing');
+  assert(map.address===false, 'empty address should be missing');
+  assert(map.phone===false, 'empty phone should be missing');
+  assert(map.social===false, 'empty social should be missing');
+  assert(map.logo===false, 'empty logo should be missing');
+  assert(map.photos===false, 'empty photos should be missing');
+  assert(map.booking===false, 'empty booking should be missing');
+});
+
 // TEST: Dropdown search filters options (typing "rest" shows Restaurant)
 total++; pass += test('Frontend: dropdown search filtering exists', () => {
   const appJs = fs.readFileSync('public/app.js','utf8');

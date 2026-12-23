@@ -129,39 +129,22 @@
   async function initAuth() {
     const params = new URLSearchParams(window.location.search);
     const googleStatus = params.get('google');
-    if (params.get('token')) {
-      authState.token = params.get('token');
-      localStorage.setItem('briefready_token', authState.token);
-      const isNew = params.get('new') === '1';
+    // Always show login first on load/refresh. Do not auto-enter from a stored session.
+    if (params.get('token') || googleStatus) {
       window.history.replaceState({}, '', window.location.pathname);
-      try {
-        const r = await apiFetch('/api/auth/me');
-        const data = await r.json();
-        if (!data.ok) throw new Error('expired');
-        setUser(data.user);
-        hideAuth();
-        if (isNew) setTimeout(() => $('userChip').click(), 900); // pick a role
-        return;
-      } catch { setUser(null, ''); showAuth(); return; }
     }
+    try { if (authState.token) await apiFetch('/api/auth/logout', { method: 'POST' }); } catch {}
+    setUser(null, '');
+    showAuth();
     if (googleStatus) {
-      window.history.replaceState({}, '', window.location.pathname);
       const messages = {
         not_configured: 'Google login is not set up yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server (see README).',
         cancelled: 'Google sign-in was cancelled.',
         expired: 'Google sign-in expired. Please try again.',
         failed: 'Google sign-in failed. Please try again or use email.',
       };
-      setTimeout(() => { const err = $('authError'); err.textContent = messages[googleStatus] || messages.failed; err.classList.remove('hidden'); }, 400);
+      setTimeout(() => { const err = $('authError'); if (!err) return; err.textContent = messages[googleStatus] || messages.failed; err.classList.remove('hidden'); }, 400);
     }
-    if (!authState.token) { setUser(null); showAuth(); return; }
-    try {
-      const r = await apiFetch('/api/auth/me');
-      const data = await r.json();
-      if (!data.ok) throw new Error('expired');
-      setUser(data.user);
-      hideAuthSilent();
-    } catch { setUser(null, ''); showAuth(); }
   }
   function hideAuthSilent() { $('authOverlay').classList.add('hidden'); document.body.classList.remove('auth-open'); }
 
@@ -313,10 +296,10 @@
     if (!giveUsList) return;
     if (!list.length) { giveUsList.innerHTML = '<span class="muted">No extra prompts for this type.</span>'; return; }
     giveUsList.innerHTML = list.map(g => `
-      <button type="button" class="giveus-item ${g.present?'present':'missing'}" ${g.present?'disabled':''} data-insert="${escapeHtml(g.insert||'')}" data-present="${g.present?'1':'0'}">
+      <button type="button" class="giveus-item ${g.present?'present':'missing'}" data-insert="${escapeHtml(g.insert||'')}" data-present="${g.present?'1':'0'}">
         <span class="giveus-tick">${g.present ? '✓' : '+'}</span>
         <span class="giveus-label">${escapeHtml(g.label)}</span>
-        <span class="giveus-hint">${g.present ? 'already mentioned' : 'click to add'}</span>
+        <span class="giveus-hint">${g.present ? 'found in analysis' : 'click to add'}</span>
       </button>`).join('');
     giveUsList.querySelectorAll('.giveus-item').forEach(btn => btn.addEventListener('click', () => {
       if (btn.dataset.present === '1') return;
@@ -327,37 +310,31 @@
       sourceText.value = cur + (needsNl ? '\n' : '') + ins;
       updateAnalyzeState();
       sourceText.focus();
-      // update local giveUs ticks
-      btn.dataset.present = '1';
-      btn.classList.remove('missing'); btn.classList.add('present');
-      const tick = btn.querySelector('.giveus-tick'); if (tick) tick.textContent = '✓';
-      const hint = btn.querySelector('.giveus-hint'); if (hint) hint.textContent = 'already mentioned';
+      // Insert starter label only; tick appears only after re-analysis finds a real value.
     }));
   }
 
   function localGiveUs(){
-    // lightweight client-side mirror so giveUs shows before analysis / on domain change
+    // Before analysis, keep items missing/click-to-add. Ticks come from analysis results.
     const domain = (domainSelect && domainSelect.value) || 'general';
-    const src = (sourceText.value || '').toLowerCase();
-    const has = (pats)=>pats.some(p=>p.test?p.test(src):src.includes(p));
     const common = [
-      {label:'Number of pages', key:'pages', insert:'Number of pages: ', present:has([/\b\d+\s*pages?\b/])},
-      {label:'Domain name (website address)', key:'domain', insert:'Domain name: ', present:has([/domain/,/\.com|\.in|\.org|\.net/])},
-      {label:'Business address', key:'address', insert:'Business address: ', present:has([/address/,/location/])},
-      {label:'Phone number', key:'phone', insert:'Phone: ', present:has([/phone/,/mobile/,/\+?\d[\d\s-]{8,}/])},
-      {label:'Social media links', key:'social', insert:'Social links: ', present:has([/instagram/,/facebook/,/youtube/,/twitter|x\.com/,/linkedin/,/social/])},
-      {label:'Logo ready?', key:'logo', insert:'Logo: (ready / need help)\n', present:has([/logo/])},
-      {label:'Photos ready?', key:'photos', insert:'Photos: (ready / need help)\n', present:has([/photo/,/images?/])}
+      {label:'Number of pages', key:'pages', insert:'Number of pages: ', present:false},
+      {label:'Domain name (website address)', key:'domain', insert:'Domain name: ', present:false},
+      {label:'Business address', key:'address', insert:'Business address: ', present:false},
+      {label:'Phone number', key:'phone', insert:'Phone: ', present:false},
+      {label:'Social media links', key:'social', insert:'Social links: ', present:false},
+      {label:'Logo ready?', key:'logo', insert:'Logo: (ready / need help)\n', present:false},
+      {label:'Photos ready?', key:'photos', insert:'Photos: (ready / need help)\n', present:false}
     ];
     const byDomain = {
-      restaurant: [{label:'Reservation/booking needed?', key:'booking', insert:'Booking needed: (yes/no)\n', present:has([/booking/,/reservation/])}, {label:'Menu items and prices', key:'menu', insert:'Menu and prices: ', present:has([/menu/])}],
-      clinic: [{label:'Appointment booking needed?', key:'booking', insert:'Appointment booking: (yes/no)\n', present:has([/appoint/,/booking/])}],
-      ecommerce: [{label:'Number of products', key:'products', insert:'Number of products: ', present:has([/product/])}, {label:'Payment method', key:'payment', insert:'Payment method: ', present:has([/payment/,/cod/,/gateway/])}],
-      salon: [{label:'Services and prices', key:'services', insert:'Services and prices: ', present:has([/service/,/price/])}],
-      gym: [{label:'Membership plans', key:'plans', insert:'Membership plans: ', present:has([/plan/,/membership/])}],
-      real_estate: [{label:'Property listings count', key:'listings', insert:'Number of properties: ', present:has([/property/,/listing/])}],
-      education: [{label:'Courses list', key:'courses', insert:'Courses: ', present:has([/course/,/class/])}],
-      portfolio: [{label:'Work samples ready?', key:'samples', insert:'Work samples: (ready / need help)\n', present:has([/sample/,/portfolio/])}],
+      restaurant: [{label:'Reservation/booking needed?', key:'booking', insert:'Booking needed: (yes/no)\n', present:false}, {label:'Menu items and prices', key:'menu', insert:'Menu and prices: ', present:false}],
+      clinic: [{label:'Appointment booking needed?', key:'booking', insert:'Appointment booking: (yes/no)\n', present:false}],
+      ecommerce: [{label:'Number of products', key:'products', insert:'Number of products: ', present:false}, {label:'Payment method', key:'payment', insert:'Payment method: ', present:false}],
+      salon: [{label:'Services and prices', key:'services', insert:'Services and prices: ', present:false}],
+      gym: [{label:'Membership plans', key:'plans', insert:'Membership plans: ', present:false}],
+      real_estate: [{label:'Property listings count', key:'listings', insert:'Number of properties: ', present:false}],
+      education: [{label:'Courses list', key:'courses', insert:'Courses: ', present:false}],
+      portfolio: [{label:'Work samples ready?', key:'samples', insert:'Work samples: (ready / need help)\n', present:false}],
       general: [], other: []
     };
     return [...common, ...(byDomain[domain]||[])];
@@ -394,6 +371,18 @@
     if (/\bTypeError\b|\bReferenceError\b|\bSyntaxError\b|\bRangeError\b|\bURIError\b|\bat\s+\S+|Failed to fetch|NetworkError|Load failed|ECONN|ENOTFOUND|EAI_AGAIN/i.test(msg)) return fallbackMsg;
     if (/^<!doctype|^<html/i.test(msg) || msg.length > 180) return fallbackMsg;
     return msg;
+  }
+  function showAnalyzeHint(){
+    try {
+      const el = $('inputHint');
+      if (!el) return;
+      const hasUser = !!(authState && authState.user);
+      const textEl = (typeof sourceText !== 'undefined' && sourceText) ? sourceText : $('sourceText');
+      const fileEl = (typeof fileInput !== 'undefined' && fileInput) ? fileInput : $('fileInput');
+      const hasText = !!(textEl && String(textEl.value || '').trim());
+      const hasFile = !!(fileEl && fileEl.files && fileEl.files[0]);
+      el.classList.toggle('hidden', !(hasUser && !hasText && !hasFile));
+    } catch (_) { /* hint is non-critical */ }
   }
 
   function updateAnalyzeState(){ btnAnalyze.disabled = !sourceText.value.trim() && !fileInput.files[0]; showAnalyzeHint(); }
@@ -484,6 +473,7 @@
     renderQuestions(r);
     renderGate(r);
     renderSource(r);
+    renderGiveUs(r.profile && Array.isArray(r.profile.giveUs) ? r.profile.giveUs : localGiveUs());
     $('btnRunGate').disabled = false;
     $('btnApprove').disabled = false;
     $('btnCopyMsg').disabled = !(r.message);
