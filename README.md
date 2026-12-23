@@ -58,7 +58,7 @@ Open http://localhost:3000
 - Uncertain numbers (maybe/around/ranges), lakh/crore budgets, festival deadlines, past dates, and ambiguous numeric dates are captured as Unclear with a clarifying question, never silently Confirmed.
 - Quote gate prices must be positive numbers; clearing a price blocks R3 again. Scope check ignores excluded/missing/unclear items and flags page-count changes.
 - Oversize uploads/pastes return clean JSON errors (no stack traces). Store writes are atomic; a corrupt store file is backed up and logged loudly instead of silently wiped.
-- Regression suite: `npm test` — 55 tests (original + hard-case/workflow + quick-win regressions, auth, demo isolation, export gating).
+- Regression suite: `npm test` — 58 tests (original + hard-case/workflow + quick-win regressions, auth, demo isolation, export gating).
 
 ## Quick-win pass (2026-12-22, after the audit fixes)
 - **Approval floor:** all-Missing/effectively-empty briefs cannot be approved (server 422 + UI warning); at least one Confirmed deliverable, or two Confirmed items, is required.
@@ -85,4 +85,4 @@ Open http://localhost:3000
 - `server/engine/` — parse, extract/classify, evidence verifier, contradictions, questions, gate, scope creep, definition-of-done, export
 - `api/index.js` + `vercel.json` — Vercel Function entry and routing
 - `public/` — dashboard UI (`index.html`, `app.js`, `styles.css`, `animations.js`, `waves.js`, `theme.js`, vendored GSAP/Lenis)
-- `tests/run.js` — 55 rule/acceptance checks (`npm test`)
+- `tests/run.js` — 58 rule/acceptance checks (`npm test`)
