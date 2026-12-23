@@ -21,7 +21,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
-const DATA = path.join(__dirname, '..', 'data', 'store.json');
+const DATA = process.env.VERCEL ? '/tmp/briefready-store.json' : path.join(__dirname, '..', 'data', 'store.json');
 function loadStore(){
   let s;
   try { s = JSON.parse(fs.readFileSync(DATA,'utf8')); }
@@ -476,4 +476,5 @@ app.use((err, req, res, next)=>{
   next();
 });
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, ()=> console.log(`BriefReady running on http://localhost:${PORT}`));
+if (require.main === module) app.listen(PORT, ()=> console.log(`BriefReady running on http://localhost:${PORT}`));
+module.exports = app;
