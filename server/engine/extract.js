@@ -407,16 +407,23 @@ function detectBudget(text){
 function detectDeadline(text){
   const out=[];
   const patterns = [
-    {re:/\b(?:deadline|due date|due)\s*(?:is|:)?\s*([^\n.!?]{2,60})/ig, kind:'explicit'},
+    {re:/\b(?:deadline|due date|due)\s*(?:is|:)?\s*([^\n.!?,;]{2,60})/ig, kind:'explicit'},
     {re:/\b(?:by|before|on)\s+(\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{2,4})?)\b/ig, kind:'explicit'},
     {re:/\b(?:by|before|on)\s+((?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{2,4})?)\b/ig, kind:'explicit'},
     {re:/\b(?:in|within)\s+(\d{1,3}\s+(?:day|days|week|weeks|month|months))\b/ig, kind:'explicit'},
-    {re:/\b(?:launch|go live|go-live|deliver|delivery|handover)\s+(?:in|within|by|before)\s+([^\n.!?]{2,50})/ig, kind:'explicit'},
+    {re:/\b(?:launch|deadline|due|ready|deliver\w*|go live|go-live|handover|complete|finish|ship(?:\s+it)?|target(?:\s+date)?|expected|timeline)\s+(?:on\s+|by\s+|before\s+)?(\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{2,4})?)\b/ig, kind:'explicit'},
+    {re:/\b(?:launch|deadline|due|ready|deliver\w*|go live|go-live|handover|complete|finish|ship(?:\s+it)?|target(?:\s+date)?|expected|timeline)\s+(?:on\s+|by\s+|before\s+)?((?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{2,4})?)\b/ig, kind:'explicit'},
+    {re:/\b(?:launch|deadline|due|ready|deliver\w*|go live|go-live|handover|complete|finish|ship(?:\s+it)?|target(?:\s+date)?|expected|by|before|on)\s+(?:on\s+)?(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})\b/ig, kind:'explicit'},
+    {re:/\b(?:launch|go live|go-live|deliver|delivery|handover)\s+(?:in|within|by|before)\s+([^\n.!?,;]{2,50})/ig, kind:'explicit'},
+    {re:/\b(?:launch|deadline|due|ready|deliver\w*|go live|go-live|handover|complete|finish|ship(?:\s+it)?|target(?:\s+date)?|expected|by|before|on)\s+(?:on\s+|by\s+)?(\d{4}-\d{1,2}-\d{1,2})\b/ig, kind:'explicit'},
+    {re:/\b(?:launch|deadline|due|ready|deliver\w*|complete|finish|by|before)\s+(?:around|maybe|approx\w*|roughly|tentatively)\s+([^\n.!?,;]{2,40})/ig, kind:'vague'},
+    {re:/\b(?:launch|deadline|due|ready|deliver\w*|complete|finish)\s+(?:in\s+|by\s+)?((?:early|mid|late)[-\s]+(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)(?:\s+\d{4})?)\b/ig, kind:'vague'},
+    {re:/\b(?:launch|deadline|due|ready|deliver\w*|complete|finish)\s+(?:in\s+|by\s+)?((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\s+\d{4})\b/ig, kind:'vague'},
     {re:/\b(next\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
     {re:/\b(this\s+(?:week|month))\b/ig, kind:'vague'},
     {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
     {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
-    {re:/\b(?:by|before)\s+(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/ig, kind:'vague'}
+    {re:/\b(?:by|before)\s+(?:the\s+)?(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/ig, kind:'vague'}
   ];
   for(const p of patterns){
     const re=new RegExp(p.re.source,p.re.flags);
@@ -432,6 +439,7 @@ function detectDeadline(text){
       if(/\bwithin\s+\d+\s+(day|days|week|weeks|month|months)\b/i.test(val)) kind='explicit';
       if(/\b(asap|soon|urgent|whenever possible|when you can)\b/i.test(val)) kind='vague';
       if(/\bnext\s+(week|month|quarter|year)\b/i.test(val)) kind='vague';
+      if(/\b(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/i.test(val) && !/\b\d{1,2}(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(val)) kind='vague';
       out.push({ value: val, quote, idx:m.index, kind });
     }
   }
@@ -591,7 +599,7 @@ function deadlineUncertainty(value){
   if(/\b\d{1,2}\s*[-\u2013]\s*\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v)) return 'Deadline given as a date range — confirm the exact date.';
   if(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[- ]first|thirtieth|thirty[- ]first)\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v) && !/\d{4}/.test(v)) return 'Word-form date without a year — confirm the exact calendar date.';
   if(/\b(maybe|perhaps|probably|approx|around|roughly|tentative|or)\b/i.test(v) && !/^\s*(deadline|due)\s*(is|:)?\s*\d/i.test(v)) return 'Deadline wording is uncertain (maybe/around/or) — exact date needed.';
-  const fest=v.match(/\b(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi)\b/i);
+  const fest=v.match(/\b(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi)\b/i);
   if(fest) return `Festival deadline "${fest[0]}" needs an exact calendar date.`;
   const num=v.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/);
   if(num){
