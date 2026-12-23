@@ -25,6 +25,7 @@
     $('userRole').textContent = user ? user.roleLabel : 'Not logged in';
     $('userAvatar').textContent = user ? user.name.trim().charAt(0).toUpperCase() : '?';
     document.body.classList.toggle('logged-in', !!user);
+    showAnalyzeHint();
   }
   function showAuth() { $('authOverlay').classList.remove('hidden'); document.body.classList.add('auth-open'); setTimeout(()=>{ const e=$('authEmail'); if(e) e.focus(); },0); }
   function hideAuth() { const btn = document.activeElement && document.activeElement.id ? document.activeElement : $('authSubmit'); if (window.briefWaveFrom) window.briefWaveFrom(btn); $('authOverlay').classList.add('hidden'); document.body.classList.remove('auth-open'); }
@@ -66,11 +67,11 @@
       } else {
         await doAuth({ email: $('authEmail').value, password: $('authPassword').value }, '/api/auth/login');
       }
-    } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); $('authOverlay').querySelector('.auth-card').classList.remove('shake'); void $('authOverlay').offsetWidth; $('authOverlay').querySelector('.auth-card').classList.add('shake'); }
+    } catch (ex) { err.textContent = friendlyError(ex, 'Something went wrong. Please try again.'); err.classList.remove('hidden'); $('authOverlay').querySelector('.auth-card').classList.remove('shake'); void $('authOverlay').offsetWidth; $('authOverlay').querySelector('.auth-card').classList.add('shake'); }
   });
   $('btnDemo').addEventListener('click', async () => {
     try { await doAuth({ email: 'demo@briefready.app', password: 'demo1234' }, '/api/auth/login'); }
-    catch (ex) { const err = $('authError'); err.textContent = ex.message; err.classList.remove('hidden'); }
+    catch (ex) { const err = $('authError'); err.textContent = friendlyError(ex, 'Something went wrong. Please try again.'); err.classList.remove('hidden'); }
   });
   $('btnLogout').addEventListener('click', async () => {
     try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch {}
@@ -94,7 +95,7 @@
       $('profileModal').classList.add('hidden');
       burstStamps(3);
       refreshProfileOnCurrentAnalysis();
-    } catch (ex) { const err = $('profileError'); err.textContent = ex.message; err.classList.remove('hidden'); }
+    } catch (ex) { const err = $('profileError'); err.textContent = friendlyError(ex, 'Something went wrong. Please try again.'); err.classList.remove('hidden'); }
   });
   $('navMyBriefs').addEventListener('click', async () => {
     $('briefsModal').classList.remove('hidden');
@@ -122,7 +123,7 @@
         renderAll();
         showView('workspace');
       }));
-    } catch (ex) { list.innerHTML = '<p class="muted small">' + escapeHtml(ex.message) + '</p>'; }
+    } catch (ex) { list.innerHTML = '<p class="muted small">' + escapeHtml(friendlyError(ex, 'Something went wrong. Please try again.')) + '</p>'; }
   });
   $('btnCloseBriefs').addEventListener('click', () => $('briefsModal').classList.add('hidden'));
   async function initAuth() {
@@ -222,6 +223,7 @@
     document.querySelectorAll('#view-' + name + ' .reveal').forEach(el => el.classList.add('revealed'));
     if (window.gsap) window.gsap.set('#view-' + name + ' .panel', { clearProps: 'opacity,transform' });
     if (window.ScrollTrigger) setTimeout(() => window.ScrollTrigger.refresh(), 80);
+    showAnalyzeHint();
   }
   window.showView = showView;
   document.querySelectorAll('.nav-link[data-view]').forEach(link =>
@@ -370,21 +372,31 @@
       if (!data.ok) throw new Error(data.error||'Could not update profile');
       state.brief = data.brief; state.result = data.brief;
       renderAll();
-    } catch(e) { showError(e.message); }
+    } catch(e) { showError(friendlyError(e, 'Something went wrong. Please try again.')); }
   }
   if (domainSelect) domainSelect.addEventListener('change', () => { state.domain = domainSelect.value; renderGiveUs(localGiveUs()); refreshProfileOnCurrentAnalysis(); });
   // initial
   renderGiveUs(localGiveUs());
 
-  function showError(msg){ inputError.textContent = msg; inputError.classList.toggle('hidden', !msg); }
+  function showError(msg){ const text = msg ? friendlyError(msg, 'Something went wrong. Please try again.') : ''; inputError.textContent = text; inputError.classList.toggle('hidden', !text); }
   function setLoading(on){
     $('analysisEmpty').classList.toggle('hidden', on || !!state.result);
     $('analysisLoading').classList.toggle('hidden', !on);
     $('analysisResults').classList.toggle('hidden', on || !state.result);
   }
   function escapeHtml(s){ return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function friendlyError(ex, fallback){
+    const fallbackMsg = fallback || 'Something went wrong. Please try again.';
+    const raw = (ex && typeof ex === 'object' && 'message' in ex) ? ex.message : ex;
+    const msg = String(raw == null ? '' : raw).trim();
+    if (!msg) return fallbackMsg;
+    if (/Cannot\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/i.test(msg)) return fallbackMsg;
+    if (/\bTypeError\b|\bReferenceError\b|\bSyntaxError\b|\bRangeError\b|\bURIError\b|\bat\s+\S+|Failed to fetch|NetworkError|Load failed|ECONN|ENOTFOUND|EAI_AGAIN/i.test(msg)) return fallbackMsg;
+    if (/^<!doctype|^<html/i.test(msg) || msg.length > 180) return fallbackMsg;
+    return msg;
+  }
 
-  function updateAnalyzeState(){ btnAnalyze.disabled = !sourceText.value.trim() && !fileInput.files[0]; }
+  function updateAnalyzeState(){ btnAnalyze.disabled = !sourceText.value.trim() && !fileInput.files[0]; showAnalyzeHint(); }
   sourceText.addEventListener('input', () => { updateAnalyzeState(); showError(''); });
   fileInput.addEventListener('change', async () => {
     showError('');
@@ -405,7 +417,7 @@
     } catch(e) {
       fileInput.value = '';
       fileName.textContent = 'No file chosen';
-      showError(e.message);
+      showError(friendlyError(e, 'Something went wrong. Please try again.'));
     }
     updateAnalyzeState();
   });
@@ -451,7 +463,7 @@
       renderAll();
       celebrate(btnAnalyze, '✓ Analysed', document.querySelectorAll('.grid .panel')[1], 'ANALYSED ✓', 'amber');
     } catch(e) {
-      showError(e.message);
+      showError(friendlyError(e, 'Something went wrong. Please try again.'));
       state.result = null;
       $('analysisEmpty').classList.remove('hidden');
       $('analysisResults').classList.add('hidden');
@@ -651,7 +663,7 @@
       state.brief = data.brief;
       renderGateResult(data.gate);
       $('approveStatus').textContent = state.brief.status === 'approved' ? `Approved ${state.brief.approvedAt?new Date(state.brief.approvedAt).toLocaleString():''}` : 'Not approved yet.';
-    } catch(e){ alert(e.message); }
+    } catch(e){ alert(friendlyError(e, 'Something went wrong. Please try again.')); }
   });
 
   $('btnApprove').addEventListener('click', async () => { if (window.briefWaveFrom) window.briefWaveFrom($('btnApprove'), [[29,92,58],[255,229,138],[184,134,47]]);
@@ -673,7 +685,7 @@
       state.brief = data.brief; state.result.status='approved'; state.result.approvedAt=data.brief.approvedAt; state.result.approvedSnapshot=data.snapshot;
       $('approveStatus').textContent = `Approved ${new Date(data.brief.approvedAt).toLocaleString()}. Baseline snapshot saved.`; renderAll();
       celebrate($('btnApprove'), '✓ Approved', document.querySelectorAll('.grid .panel')[2], 'APPROVED ✓', 'green');
-    } catch(e){ $('approveStatus').textContent = e.message; }
+    } catch(e){ $('approveStatus').textContent = friendlyError(e, 'Something went wrong. Please try again.'); }
   });
 
   async function downloadExport(format){
@@ -698,7 +710,7 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(href), 1000);
     } catch(e) {
-      showError('Export failed: ' + (e.message || 'Please try again.'));
+      showError(friendlyError(e, 'Something went wrong. Please try again.'));
     }
   }
   $('btnExportMd').addEventListener('click', ()=>downloadExport('md'));
@@ -732,7 +744,7 @@
       const json = JSON.parse(txt);
       state.snapshotLoaded = json.snapshot ? json.snapshot : json;
       $('scopeStatus').textContent = `Snapshot loaded (${(state.snapshotLoaded.items||[]).length} items).`;
-    } catch(err){ $('scopeStatus').textContent = 'Could not read snapshot JSON: ' + err.message; }
+    } catch(err){ $('scopeStatus').textContent = friendlyError(err, 'Could not read the snapshot file. Please try again.'); }
   });
 
   $('btnScopeCheck').addEventListener('click', async () => {
@@ -761,7 +773,7 @@
           <div class="q">Evidence: "${escapeHtml(a.quote||a.evidenceQuote||'')}"</div>
           <div class="q">${escapeHtml(a.reason||'')}</div>
         </div>`).join('') : '<div class="scope-add" style="border-color:#446a56;background:rgba(127,176,149,.05)"><strong>No scope creep detected.</strong><div class="q">The new request does not add items outside the approved baseline.</div></div>';
-    } catch(e){ $('scopeStatus').textContent = e.message; }
+    } catch(e){ $('scopeStatus').textContent = friendlyError(e, 'Something went wrong. Please try again.'); }
   });
 
   function renderSource(r, highlightId){

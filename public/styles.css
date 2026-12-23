@@ -280,7 +280,7 @@ body.auth-open{overflow:hidden}
 .role-card:hover{transform:translateY(-3px) rotate(-.6deg);border-color:var(--ink);box-shadow:var(--shadow-sm)}
 .role-card.selected{background:var(--mint);border-color:var(--green);transform:rotate(-1deg) scale(1.03);box-shadow:var(--shadow-sm)}
 .auth-submit{width:100%;padding:15px;font-size:16px;margin-top:4px}
-.auth-demo{display:block;margin:16px auto 0}
+.auth-demo{display:block;width:100%;margin:18px 0 6px;font-size:14px;text-align:center}
 .user-chip{display:flex;align-items:center;gap:10px;cursor:pointer;border:1.5px solid rgba(247,241,227,.4);border-radius:999px;padding:5px 14px 5px 6px;transition:all .18s}
 .user-chip:hover{background:rgba(247,241,227,.12);transform:rotate(-1deg) scale(1.03)}
 .user-avatar{width:32px;height:32px;border-radius:50%;background:var(--highlight);color:var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:900;font-size:16px;border:1.5px solid var(--line)}
@@ -334,7 +334,7 @@ body.auth-open{overflow:hidden}
 #authForm{gap:11px}
 .auth-card .role-card{padding:10px 13px}
 .auth-submit{padding:13px}
-.auth-demo{margin-top:12px}
+.auth-demo{margin-top:18px}
 
 /* ---------- Toned down (user verdict 2026-12-22) ---------- */
 .float-field{display:none !important}

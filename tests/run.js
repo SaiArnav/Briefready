@@ -152,6 +152,28 @@ total++; pass += test('Bakery input: all Confirmed, only Approval+Done Missing, 
   }
 });
 
+total++; pass += test('False page extraction: shop/simple/modern/ASAP produce zero Page items', () => {
+  const r = analyze('I want a website for my shop, simple and modern, ASAP');
+  const pageItems = r.items.filter(i=>i.category==='pages');
+  assert(pageItems.length===0, 'expected zero Page items, got '+pageItems.map(i=>i.label+':'+i.value).join(', '));
+});
+
+total++; pass += test('Bakery page list: Home, menu, about, gallery, contact all Confirmed', () => {
+  const r = analyze('5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact. We will provide photos and text. Online booking form needed.');
+  for(const label of ['Home','menu','about','gallery','contact']){
+    const it = r.items.find(i=>i.category==='pages' && i.label.toLowerCase()==='page: '+label.toLowerCase());
+    assert(it && it.status==='Confirmed', label+' should be Confirmed page, got '+(it?it.status:'missing'));
+  }
+});
+
+total++; pass += test('Explicit page phrasing: pricing page and FAQ page Confirmed', () => {
+  const r = analyze('We need a pricing page and FAQ page');
+  const pricing = r.items.find(i=>i.category==='pages' && /pricing/i.test(i.label));
+  const faq = r.items.find(i=>i.category==='pages' && /faq/i.test(i.label));
+  assert(pricing && pricing.status==='Confirmed', 'Pricing page should be Confirmed, got '+(pricing?pricing.status:'missing'));
+  assert(faq && faq.status==='Confirmed', 'FAQ page should be Confirmed, got '+(faq?faq.status:'missing'));
+});
+
 // TEST: Hedge across sentence boundary + "Around 5 pages maybe" -> Unclear
 total++; pass += test('Hedge: pages Confirmed, blog Unclear (across sentence); "Around 5 pages maybe" -> Unclear', () => {
   const r1 = analyze('5 pages website. Maybe add a blog later.');
