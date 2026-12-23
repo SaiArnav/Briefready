@@ -2,6 +2,9 @@
 
 BriefReady turns a vague client request into a clear, evidence-linked brief before quoting. It labels each point as **Confirmed**, **Unclear**, or **Missing**, links claims to source quotes (verified by code), flags contradictions, generates clarification questions, and blocks quoting until key rules pass.
 
+**Live product:** https://briefready-clarity.vercel.app — demo login for judges: `demo@briefready.app` / `demo1234` (each demo login is an isolated sandbox), or create a profile with any email.
+**Team:** Quantum Crew (Vardhaman College of Engineering, 2nd year) — CodeWarriors India 2026 (BuildX), Full-Stack Product Engineering track, Round 2 (The Build).
+
 ## What this build includes (Round 2)
 - **A1 Multi-Format Input**: paste text + upload `.txt`, `.pdf`, `.docx` (max 10 MB / 30 pages) with specific errors for empty/unsupported/oversize/locked/scanned/corrupted files.
 - **A2 Requirement Extraction** (rule-based): deliverables, pages/screens, features, content, constraints, dates, budgets, responsibilities, done criteria.
@@ -15,15 +18,24 @@ BriefReady turns a vague client request into a clear, evidence-linked brief befo
 - **B3 Quote Readiness Gate**: deterministic R1 budget confirmed numeric, R2 deadline confirmed with no open contradiction, R3 every confirmed deliverable priced.
 - **S2 Vague-Word Radar**: flags vague words (whole-word; “fast” inside “breakfast” not flagged) and turns them into measurable questions.
 - **S1 Definition of Done**: testable criteria generated for Confirmed requirements (rule templates).
+- **Profile login with roles**: email/password accounts (scrypt hashing, 7-day sessions), role chosen once on the profile, My Briefs history, per-account ownership, isolated demo sandbox.
+- **Light/dark theme**: toggle (bottom-right) with squish-and-morph sun/moon animation, smooth theme transition, saved preference + system-preference first run, contrast-audited in both themes. Visual only — layout and functionality unchanged.
+- **Sticky nav + Home/Workspace pages**: New Brief, My Briefs, profile and theme always reachable; panels stay side by side down to 1024px.
 
 ## Run locally
-Requirements: Node.js 20+. All parsing/export is pure Node (pdfjs-dist, mammoth, pdfkit, docx) - no Python or system packages needed, so it deploys on any Node host (a `render.yaml` is included).
+Requirements: Node.js 20+ (24 pinned in `engines` for Vercel). All parsing/export is pure Node (pdfjs-dist, mammoth, docx; PDF export uses a dependency-free PDF writer) - no Python or system packages needed.
 
 ```bash
 npm install
 npm start
 ```
 Open http://localhost:3000
+
+## Deployment (current)
+- Hosted on **Vercel**, git-linked to this repo's `main` branch — every push auto-deploys to production at https://briefready-clarity.vercel.app.
+- `api/index.js` exports the Express app as a Vercel Function; `vercel.json` rewrites all routes to it and includes `public/**`.
+- On Vercel the JSON store lives in `/tmp`, so accounts/briefs can reset on redeploy/recycle; the demo account reseeds automatically. Locally the store is `data/store.json`. A `render.yaml` is also included for Render-style Node hosts.
+- Verified live: home, demo login, analyse, approve, and PDF/DOCX/Markdown/JSON export all return 200 on the production URL.
 
 ## How to use
 1. Log in (or use the demo profile), then paste a client request (or upload a file) and click **Analyse request**.
@@ -46,7 +58,7 @@ Open http://localhost:3000
 - Uncertain numbers (maybe/around/ranges), lakh/crore budgets, festival deadlines, past dates, and ambiguous numeric dates are captured as Unclear with a clarifying question, never silently Confirmed.
 - Quote gate prices must be positive numbers; clearing a price blocks R3 again. Scope check ignores excluded/missing/unclear items and flags page-count changes.
 - Oversize uploads/pastes return clean JSON errors (no stack traces). Store writes are atomic; a corrupt store file is backed up and logged loudly instead of silently wiped.
-- Regression suite: `npm test` — 42 tests (24 original + 16 hard-case/workflow regressions + 2 quick-win regressions).
+- Regression suite: `npm test` — 55 tests (original + hard-case/workflow + quick-win regressions, auth, demo isolation, export gating).
 
 ## Quick-win pass (2026-12-22, after the audit fixes)
 - **Approval floor:** all-Missing/effectively-empty briefs cannot be approved (server 422 + UI warning); at least one Confirmed deliverable, or two Confirmed items, is required.
@@ -59,12 +71,18 @@ Open http://localhost:3000
 ## Notes / limitations
 - **Engine is rule-based/deterministic (no external AI API).** This is disclosed intentionally per the plan’s alignment note.
 - PDF/DOCX extraction works for text-based files; scanned/image-only PDFs are rejected with a clear error. Page (PDF) and paragraph (DOCX/TXT) offsets are preserved in parse metadata. DOCX page count is estimated at ~500 words/page for the 30-page limit.
-- PDF export is a real PDF (pdfkit); DOCX export is a real .docx (docx package).
+- PDF export is a real PDF from a dependency-free PDF writer (pdfkit was removed: its fontkit ESM dependency crashes on some Node hosts, including Vercel); DOCX export is a real .docx (docx package, lazy-loaded so export libraries can never block app startup).
 - Storage is a local JSON file (`data/store.json`) for demo; snapshot is also embedded in exports so scope checks survive resets.
 - Not built (by design): email/chat import, payments, project tracking, price estimation. (Profile accounts with roles ARE built and disclosed above, beyond the original Round 2 plan.)
 
+## Round 3 commitments (submitted in Round 2)
+1. **I1 Reply Parser with Diff** (Sujal Sharma) — parse client replies into old/new/evidence diffs; nothing auto-applied.
+2. **I2 Dependency Mapper with What-If Simulator** (R. Sai Arnav Goud) — blocker/owner map and qualitative change impact; numbers only from user-entered values.
+3. **I3 Silence Detector with Reference Decoder** (Pindi Rupesh) — age-flag unanswered critical questions; vague references become named questions, never assumed requirements.
+
 ## Project structure
-- `server/index.js` — Express API + static serving
-- `server/engine/` — parse, extract/classify, evidence verifier, contradictions, questions, gate, scope creep, definition-of-done
-- `public/` — three-panel dashboard UI
-- `tests/run.js` — rule/acceptance checks
+- `server/index.js` — Express API + static serving (exports the app; listens only when run directly)
+- `server/engine/` — parse, extract/classify, evidence verifier, contradictions, questions, gate, scope creep, definition-of-done, export
+- `api/index.js` + `vercel.json` — Vercel Function entry and routing
+- `public/` — dashboard UI (`index.html`, `app.js`, `styles.css`, `animations.js`, `waves.js`, `theme.js`, vendored GSAP/Lenis)
+- `tests/run.js` — 55 rule/acceptance checks (`npm test`)
