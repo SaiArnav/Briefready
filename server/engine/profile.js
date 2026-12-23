@@ -106,11 +106,27 @@ function roleQuestions(role){
   return map[r] || [];
 }
 
+function hasMenuReadyEvidence(source){
+  const t = norm(source);
+  if(!t) return false;
+  if(/\b(menu\s+items?|items?\s+and\s+prices?|price\s+list|rate\s+card|prices?\s+ready|menu\s+with\s+prices?|dishes?\s+with\s+(?:prices?|amounts?))\b/i.test(t)) return true;
+  const currencyRe = /(\brs\.?\s*\d[\d,]*|\b\d[\d,]*\s*rs\b|₹\s*\d[\d,]*|\$\s*\d[\d,]*|\b\d[\d,]*\s*(?:usd|inr|eur|gbp)\b)/ig;
+  let m;
+  while((m = currencyRe.exec(source))){
+    const before = source.slice(Math.max(0,m.index-40), m.index).toLowerCase();
+    const after = source.slice(m.index + m[0].length, m.index + m[0].length + 40).toLowerCase();
+    const win = (before + ' ' + after);
+    if(/\b(budget|cost|project|total|fee)\b/.test(win) && !/\b(burger|pizza|coffee|tea|meal|cake|sandwich|drink|dish|biryani|pasta|noodles|thali)\b/.test(win)) continue;
+    if(/\b(burger|pizza|coffee|tea|meal|cake|sandwich|drink|dish|dishes|biryani|pasta|noodles|thali|menu item|item)\b/.test(win)) return true;
+  }
+  return false;
+}
+
 function domainChecklist(domain){
   const d = norm(domain);
   const map = {
     restaurant: [
-      {label:'Menu items and prices', key:'menu_items', test:s=>has(s,[/menu/,/price/])},
+      {label:'Menu items and prices', key:'menu_items', test:s=>hasMenuReadyEvidence(s)},
       {label:'Ordering or table booking needed', key:'order_booking', test:s=>has(s,[/order/,/booking/,/reservation/])},
       {label:'Delivery area (if delivery)', key:'delivery_area', test:s=>has(s,[/deliver/,/delivery area/])}
     ],
@@ -172,7 +188,7 @@ function giveUsGuide(domain){
     {label:'Photos ready?', key:'photos', insert:'Photos: (ready / need help)\n', test:s=>has(s,[/photo/,/images?/])}
   ];
   const byDomain = {
-    restaurant: [{label:'Reservation/booking needed?', key:'booking', insert:'Booking needed: (yes/no)\n', test:s=>has(s,[/booking/,/reservation/])}, {label:'Menu items and prices', key:'menu', insert:'Menu and prices: ', test:s=>has(s,[/menu/])}],
+    restaurant: [{label:'Reservation/booking needed?', key:'booking', insert:'Booking needed: (yes/no)\n', test:s=>has(s,[/booking/,/reservation/])}, {label:'Menu items and prices', key:'menu', insert:'Menu and prices: ', test:s=>hasMenuReadyEvidence(s)}],
     clinic: [{label:'Appointment booking needed?', key:'booking', insert:'Appointment booking: (yes/no)\n', test:s=>has(s,[/appoint/,/booking/])}],
     ecommerce: [{label:'Number of products', key:'products', insert:'Number of products: ', test:s=>has(s,[/product/])}, {label:'Payment method', key:'payment', insert:'Payment method: ', test:s=>has(s,[/payment/,/cod/,/gateway/])}],
     salon: [{label:'Services and prices', key:'services', insert:'Services and prices: ', test:s=>has(s,[/service/,/price/])}],
@@ -202,7 +218,9 @@ function buildBenefits(items, source, role){
   const add = (b)=>{ if(!benefits.includes(b)) benefits.push(b); };
   for(const it of confirmed){
     const v = norm(it.label + ' ' + it.value);
-    if(/booking|reservation|appoint/.test(v)) add('Customers can book or enquire online.');
+    if(/appointment\s*booking|book\s*appointments?|\bappointments?\b/.test(v)) add('Patients can book appointments online without calling.');
+    else if(/booking|reservation|appoint/.test(v)) add('Customers can book or enquire online.');
+    if(/doctor\s*timings?|clinic\s*hours?|opening\s*hours?|\btimings?\b|\bhours?\b/.test(v)) add('Patients can see doctor timings before visiting.');
     if(/menu/.test(v)) add('Your menu can be seen clearly online.');
     if(/order/.test(v)) add('Customers can place orders more easily.');
     if(/payment|pay/.test(v)) add('You can take payments in a clear, agreed way.');
@@ -222,7 +240,7 @@ function buildBenefits(items, source, role){
   return benefits.slice(0,5);
 }
 
-function buildProfileQuestions(profile, items, contradictions, vagueFlags){
+function buildProfileQuestions(profile, items, contradictions, vagueFlags, source){
   const role = (profile && profile.role) || 'general';
   const domain = (profile && profile.domain) || 'general';
   const qs = [];
@@ -238,6 +256,7 @@ function buildProfileQuestions(profile, items, contradictions, vagueFlags){
   // Universal first, but never ask what the brief already confirms
   const confirmedCat = c => (items||[]).some(i=>i.status==='Confirmed' && (i.category===c));
   const confirmedLabel = re => (items||[]).some(i=>i.status==='Confirmed' && re.test(i.label||''));
+  const sourceText = String(source || (items||[]).map(i=> (i.evidence && i.evidence.quote) || '').join(' '));
   const suppress = {
     budget: confirmedCat('budget'),
     deadline: confirmedCat('date'),
@@ -247,7 +266,11 @@ function buildProfileQuestions(profile, items, contradictions, vagueFlags){
   };
   for(const q of universalQuestions()){ if(!suppress[q.key]) add(q, 'universal', 1); }
   // Domain next
-  for(const q of domainQuestions(domain)) add(q, 'domain', 2);
+  const menuReady = hasMenuReadyEvidence(sourceText);
+  for(const q of domainQuestions(domain)){
+    if(q.key === 'menu_ready' && menuReady) continue;
+    add(q, 'domain', 2);
+  }
   // Role next
   for(const q of roleQuestions(role)) add(q, 'role', 3);
 

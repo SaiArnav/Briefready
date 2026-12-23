@@ -615,6 +615,22 @@ total++; pass += test('QuickWin workflow: approval floor, session expiry, demo i
 });
 
 
+total++; pass += test('Menu present check: menu page only -> not present, question stays', () => {
+  const r = analyze('5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact. We will provide photos and text. Online booking form needed.', { role:'client_owner', domain:'restaurant' });
+  const menuGive = (r.profile.giveUs||[]).find(g=>/menu items and prices/i.test(g.label));
+  assert(menuGive && menuGive.present===false, 'menu should be not present for menu page only');
+  const menuQ = (r.questions||[]).some(q=>/menu items and prices ready to share/i.test(q.text));
+  assert(menuQ, 'menu question should be present when menu/prices not ready');
+});
+
+total++; pass += test('Menu present check: prices ready -> present, question absent', () => {
+  const r = analyze('Menu with prices ready, burger Rs 199', { role:'client_owner', domain:'restaurant' });
+  const menuGive = (r.profile.giveUs||[]).find(g=>/menu items and prices/i.test(g.label));
+  assert(menuGive && menuGive.present===true, 'menu should be present when prices evidence exists');
+  const menuQ = (r.questions||[]).some(q=>/menu items and prices ready to share/i.test(q.text));
+  assert(!menuQ, 'menu question should be absent when menu/prices are present');
+});
+
 console.log(`
 ${pass}/${total} tests passed`);
 process.exit(pass===total ? 0 : 1);
