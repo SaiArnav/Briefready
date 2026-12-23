@@ -206,11 +206,11 @@ function detectPages(text){
   while((m=re.exec(text))){
     const quote = exactQuote(text, m.index, m[0].length);
     // Hedge only if in same clause within 5 words of the number/pages phrase (never across sentence boundary).
-    const hedged = isHedgedNear(text, m.index, m[0].length, 5);
+    const hedged = isHedgedNear(text, m.index, m[0].length, 5) || !!m[2];
     results.push({ value: (m[2] ? m[1]+' or '+m[2] : m[1]) + ' ' + ( /screen/i.test(m[0]) ? (parseInt(m[1],10)===1?'screen':'screens') : (parseInt(m[1],10)===1?'page':'pages') ), quote, idx:m.index, hedged });
   }
   const KNOWN_PAGES = new Set(['home','about','menu','gallery','contact','services','pricing','blog','faq','testimonials','team','products','booking','appointments','courses','properties','plans']);
-  const PAGE_BAD_WORDS = new Set(['simple','modern','attractive','fast','quickly','asap','premium','good','nice','best','clean','cool','minimal','soon','later','cheap','affordable','beautiful','stunning','responsive','easy']);
+  const PAGE_BAD_WORDS = new Set(['keep','same','simple','modern','attractive','fast','quickly','asap','premium','good','nice','best','clean','cool','minimal','soon','later','cheap','affordable','beautiful','stunning','responsive','easy']);
   const isBadPageName = (name) => {
     const parts = String(name||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
     if(!parts.length || parts.length > 3) return true;
@@ -344,6 +344,7 @@ function detectBudget(text){
   let rm; while((rm=rangeRe.exec(text))){
     const ctx=text.slice(Math.max(0,rm.index-40), rm.index+rm[0].length+20);
     if(!/budget|rs|inr|₹|lakh|pay|spend|cost|price|charge|\bk\b/i.test(ctx)) continue;
+    if(/^\s*(weeks?|days?|months?|pages?|screens?)\b/i.test(text.slice(rm.index+rm[0].length, rm.index+rm[0].length+12))) continue;
     out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:'uncertain'});
   }
   // Indian units: 1.5 lakh, 2 crore (with budget context or currency-ish context)
@@ -397,9 +398,9 @@ function detectBudget(text){
   }
   // de-dup overlapping
   const filtered=[];
-  out.sort((a,b)=> (a.kind==='uncertain'?0:a.kind==='amount'?1:2)-(b.kind==='uncertain'?0:b.kind==='amount'?1:2) || b.value.length-a.value.length || a.idx-b.idx);
+  out.sort((a,b)=> (a.kind==='uncertain'?0:a.kind==='amount'?1:2)-(b.kind==='uncertain'?0:b.kind==='amount'?1:2) || (/lakh|crore/i.test(b.value)?1:0)-(/lakh|crore/i.test(a.value)?1:0) || b.value.length-a.value.length || a.idx-b.idx);
   for(const o of out){
-    if(filtered.some(f=> Math.abs(f.idx-o.idx) < 10)) continue;
+    if(filtered.some(f=> o.idx < f.idx + f.value.length + 12 && f.idx < o.idx + o.value.length + 12)) continue;
     filtered.push(o);
   }
   return filtered;
@@ -422,6 +423,7 @@ function detectDeadline(text){
     {re:/\b(?:launch|deadline|due|ready|deliver\w*|complete|finish|by|before)\s+(?:in\s+|by\s+)?((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\s+\d{4})\b/ig, kind:'vague'},
     {re:/\b(next\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
     {re:/\b(this\s+(?:week|month))\b/ig, kind:'vague'},
+    {re:/\b(tomorrow|day after tomorrow)\b/ig, kind:'vague'},
     {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
     {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
     {re:/\b(?:by|before)\s+(?:the\s+)?(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/ig, kind:'vague'}
@@ -440,6 +442,7 @@ function detectDeadline(text){
       if(/\bwithin\s+\d+\s+(day|days|week|weeks|month|months)\b/i.test(val)) kind='explicit';
       if(/\b(asap|soon|urgent|whenever possible|when you can)\b/i.test(val)) kind='vague';
       if(/\bnext\s+(week|month|quarter|year)\b/i.test(val)) kind='vague';
+      if(/\d+\s*[-\u2013]\s*\d+\s+(day|days|week|weeks|month|months)\b/i.test(val)) kind='vague';
       if(/\b(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/i.test(val) && !/\b\d{1,2}(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(val)) kind='vague';
       if(/\b\d+(?:\.\d+)?\s*(km|kms|miles|mi)\b/i.test(val)) continue;
       out.push({ value: val, quote, idx:m.index, kind });
@@ -774,6 +777,8 @@ function extractAndClassify(sourceText){
           category:'budget', label:'Budget', value:b.value, status:'Unclear',
           reason:'Budget given as a range/approximation — confirm exact budget.'+projNote, quote:b.quote, sourceText:text, idx:b.idx
         }));
+      } else if(b.kind==='amount' && /^[^0-9]*0(\.0+)?\s*$/.test(b.value.replace(/budget|is|rs\.?|inr|₹|\$/gi,''))){
+        pushUnique(items, makeItem({ category:'budget', label:'Budget', value:b.value, status:'Unclear', reason:'Budget stated as zero — confirm whether this is a free/pro-bono project or a real budget exists.'+projNote, quote:b.quote, sourceText:text, idx:b.idx }));
       } else if(b.kind==='amount'){
         pushUnique(items, makeItem({
           category:'budget', label:'Budget', value:b.value, status:'Confirmed',
