@@ -85,9 +85,9 @@ function isHedgeUse(h, before, after, between, direction){
 function isHedgedNear(sourceText, matchIndex, matchLen, maxWords=5){
   // Only hedge if in SAME clause/sentence and within maxWords words of the match. Never across sentence boundary.
   let s = Math.max(0, matchIndex - 80);
-  for(let i=matchIndex-1;i>=s;i--){ if(/[.!?;\n]/.test(sourceText[i])) { s = i+1; break; } }
+  for(let i=matchIndex-1;i>=s;i--){ if(/[.!?;,\n]/.test(sourceText[i])) { s = i+1; break; } }
   let e = Math.min(sourceText.length, matchIndex + matchLen + 80);
-  for(let i=matchIndex+matchLen;i<e;i++){ if(/[.!?;\n]/.test(sourceText[i])) { e = i; break; } }
+  for(let i=matchIndex+matchLen;i<e;i++){ if(/[.!?;,\n]/.test(sourceText[i])) { e = i; break; } }
   const before = sourceText.slice(s, matchIndex);
   const after = sourceText.slice(matchIndex + matchLen, e);
   for (const h of HEDGE_WORDS) {
@@ -233,6 +233,7 @@ function detectPages(text){
     const parts = chunk.split(/\s*,\s*|\s+and\s+/i).map(p=>p.trim()).filter(Boolean);
     const knownParts = parts.filter(p=>KNOWN_PAGES.has(p.toLowerCase()));
     if(knownParts.length === 0) continue;
+    if(knownParts.length < 2 && !/\bpages?\b/i.test(text.slice(Math.max(0,lm.index-40), lm.index+chunk.length+20))) continue;
     for(const p of parts){
       if(!/^[A-Za-z][A-Za-z0-9 /&'-]{1,30}$/.test(p)) continue;
       if(/\b(but|yes|no|not|only|needed|required)\b/i.test(p)) continue;
@@ -246,7 +247,7 @@ function detectPages(text){
   // Explicit "X page/screen" phrasing (noun phrase, max 3 words, not adjective/adverb)
   const explicitRe = /\b([A-Za-z][A-Za-z0-9/&'-]*(?:\s+[A-Za-z][A-Za-z0-9/&'-]*){0,2})\s+(?:page|screen)s?\b/ig;
   while((m=explicitRe.exec(text))){
-    const name = m[1].trim();
+    const name = m[1].trim().replace(/^(for|a|an|the|with|and|need|want)\s+/i,'').replace(/^(for|a|an|the)\s+/i,'');
     const key = name.toLowerCase();
     if(['landing','web','home','a','one','single','full','main','this','that','each','every','the','my','our','new','next'].includes(key)) {
       if(key !== 'home') continue;
@@ -342,7 +343,7 @@ function detectBudget(text){
   const rangeRe=/\b(\d+(?:\.\d+)?)\s*[-\u2013]\s*(\d+(?:\.\d+)?)\s*(k|lakh|lakhs|crore)?\b/ig;
   let rm; while((rm=rangeRe.exec(text))){
     const ctx=text.slice(Math.max(0,rm.index-40), rm.index+rm[0].length+20);
-    if(!/budget|rs|inr|₹|lakh|\bk\b/i.test(ctx)) continue;
+    if(!/budget|rs|inr|₹|lakh|pay|spend|cost|price|charge|\bk\b/i.test(ctx)) continue;
     out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:'uncertain'});
   }
   // Indian units: 1.5 lakh, 2 crore (with budget context or currency-ish context)
@@ -357,7 +358,7 @@ function detectBudget(text){
   const patterns = [
     {re:/(?:^|[^A-Za-z0-9_])(USD|EUR|GBP|INR|RS\.?|Rs\.?|₹|\$|€|£)\s*[0-9][0-9,]*(?:\.[0-9]+)?(?:\s*[kKmM])?\b/g, type:'amount'},
     {re:/\b[0-9][0-9,]*(?:\.[0-9]+)?\s*(?:USD|EUR|GBP|INR|rupees|dollars|k)\b/gi, type:'amount'},
-    {re:/\bbudget\s*(?:is|:)?\s*([0-9][0-9,]*(?:\.[0-9]+)?(?:\s*[kKmM])?)\b/gi, type:'amount'}
+    {re:/\bbudget\s*(?:is|:)?\s*(?:around|approx\w*|roughly|maybe|up to|max(?:imum)?)?\s*([0-9][0-9,]*(?:\.[0-9]+)?(?:\s*[kKmM])?)\b/gi, type:'amount'}
   ];
   for(const p of patterns){
     let m; const re=new RegExp(p.re.source,p.re.flags);
@@ -396,7 +397,7 @@ function detectBudget(text){
   }
   // de-dup overlapping
   const filtered=[];
-  out.sort((a,b)=> (a.kind==='uncertain'?0:a.kind==='amount'?1:2)-(b.kind==='uncertain'?0:b.kind==='amount'?1:2) || a.idx-b.idx);
+  out.sort((a,b)=> (a.kind==='uncertain'?0:a.kind==='amount'?1:2)-(b.kind==='uncertain'?0:b.kind==='amount'?1:2) || b.value.length-a.value.length || a.idx-b.idx);
   for(const o of out){
     if(filtered.some(f=> Math.abs(f.idx-o.idx) < 10)) continue;
     filtered.push(o);
@@ -418,7 +419,7 @@ function detectDeadline(text){
     {re:/\b(?:launch|deadline|due|ready|deliver\w*|go live|go-live|handover|complete|finish|ship(?:\s+it)?|target(?:\s+date)?|expected|by|before|on)\s+(?:on\s+|by\s+)?(\d{4}-\d{1,2}-\d{1,2})\b/ig, kind:'explicit'},
     {re:/\b(?:launch|deadline|due|ready|deliver\w*|complete|finish|by|before)\s+(?:around|maybe|approx\w*|roughly|tentatively)\s+([^\n.!?,;]{2,40})/ig, kind:'vague'},
     {re:/\b(?:launch|deadline|due|ready|deliver\w*|complete|finish)\s+(?:in\s+|by\s+)?((?:early|mid|late)[-\s]+(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)(?:\s+\d{4})?)\b/ig, kind:'vague'},
-    {re:/\b(?:launch|deadline|due|ready|deliver\w*|complete|finish)\s+(?:in\s+|by\s+)?((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\s+\d{4})\b/ig, kind:'vague'},
+    {re:/\b(?:launch|deadline|due|ready|deliver\w*|complete|finish|by|before)\s+(?:in\s+|by\s+)?((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\s+\d{4})\b/ig, kind:'vague'},
     {re:/\b(next\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
     {re:/\b(this\s+(?:week|month))\b/ig, kind:'vague'},
     {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
@@ -440,6 +441,7 @@ function detectDeadline(text){
       if(/\b(asap|soon|urgent|whenever possible|when you can)\b/i.test(val)) kind='vague';
       if(/\bnext\s+(week|month|quarter|year)\b/i.test(val)) kind='vague';
       if(/\b(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/i.test(val) && !/\b\d{1,2}(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(val)) kind='vague';
+      if(/\b\d+(?:\.\d+)?\s*(km|kms|miles|mi)\b/i.test(val)) continue;
       out.push({ value: val, quote, idx:m.index, kind });
     }
   }
@@ -762,7 +764,7 @@ function extractAndClassify(sourceText){
       if(hasAmount && (b.kind==='missing'||b.kind==='vague')) continue; // never Confirmed+Missing for same slot
       const proj = projectAt(prep.projectStarts, b.idx);
       const projNote = proj ? ` (Project ${proj})` : '';
-      if(b.kind==='amount' && isHedgedNear(text, b.idx, b.value.length, 5)){
+      if(b.kind==='amount' && (isHedgedNear(text, b.idx, b.value.length, 5) || /\b(around|approx\w*|roughly|maybe|up to|maximum|max)\b/i.test(b.value))){
         pushUnique(items, makeItem({
           category:'budget', label:'Budget', value:b.value, status:'Unclear',
           reason:'Budget amount is hedged/approximate (maybe/around/approx) — confirm exact budget.'+projNote, quote:b.quote, sourceText:text, idx:b.idx

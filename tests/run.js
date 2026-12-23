@@ -707,7 +707,6 @@ total++; pass += test('Delivery relevance: ordering with area -> Confirmed/prese
   assert(deliveryCheck && deliveryCheck.present===true, 'delivery checklist should be present/confirmed');
 });
 
-console.log(`
 total++; pass += test('Deadline: festival is Unclear, no budget bleed into value', () => {
   const r = analyze('Launch before the festival, budget 50000. Need website 5 pages.', { role:'freelancer', domain:'general' });
   const d = r.items.find(i=>i.category==='date');
@@ -731,5 +730,5 @@ total++; pass += test('Deadline: vague month forms stay Unclear', () => {
   }
 });
 
-${pass}/${total} tests passed`);
+console.log(`\n${pass}/${total} tests passed`);
 process.exit(pass===total ? 0 : 1);
