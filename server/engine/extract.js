@@ -209,22 +209,52 @@ function detectPages(text){
     const hedged = isHedgedNear(text, m.index, m[0].length, 5);
     results.push({ value: (m[2] ? m[1]+' or '+m[2] : m[1]) + ' ' + ( /screen/i.test(m[0]) ? (parseInt(m[1],10)===1?'screen':'screens') : (parseInt(m[1],10)===1?'page':'pages') ), quote, idx:m.index, hedged });
   }
-  // Extract page names from comma lists near "pages/website/site" (e.g. "Home, menu, about, gallery, contact")
-  const listRe = /\b((?:home|about|contact|services|gallery|menu|pricing|blog|faq|portfolio|team|careers|shop|cart|checkout|login|signup|sign up|book now|booking|reservations?|testimonials?|reviews?)\s*(?:,\s*(?:and\s+)?(?:home|about|contact|services|gallery|menu|pricing|blog|faq|portfolio|team|careers|shop|cart|checkout|login|signup|sign up|book now|booking|reservations?|testimonials?|reviews?|[A-Za-z][A-Za-z0-9 /&'-]{1,25}))+)/ig;
+  const KNOWN_PAGES = new Set(['home','about','menu','gallery','contact','services','pricing','blog','faq','testimonials','team','products','booking','appointments','courses','properties','plans']);
+  const PAGE_BAD_WORDS = new Set(['simple','modern','attractive','fast','quickly','asap','premium','good','nice','best','clean','cool','minimal','soon','later','cheap','affordable','beautiful','stunning','responsive','easy']);
+  const isBadPageName = (name) => {
+    const parts = String(name||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if(!parts.length || parts.length > 3) return true;
+    return parts.some(p=>PAGE_BAD_WORDS.has(p));
+  };
+  const addNamedPage = (name, quote, idx, hedged) => {
+    const clean = String(name||'').trim().replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g,'');
+    if(!clean) return;
+    if(isBadPageName(clean)) return;
+    const key = clean.toLowerCase();
+    if(results.some(r=>r.name && r.name.toLowerCase()===key)) return;
+    if(hasNegationNear(text, idx, clean.length)) return;
+    results.push({ value: clean, name: clean, quote, idx, hedged, isName:true });
+  };
+  // Extract page names from comma/and lists (e.g. "Home, menu, about, gallery, contact")
+  const listRe = /\b([A-Za-z][A-Za-z0-9 /&'-]{1,30}(?:\s*,\s*(?:and\s+)?[A-Za-z][A-Za-z0-9 /&'-]{1,30})+(?:\s*,?\s*and\s+[A-Za-z][A-Za-z0-9 /&'-]{1,30})*)/g;
   let lm;
   while((lm=listRe.exec(text))){
     const chunk = lm[0];
     const parts = chunk.split(/\s*,\s*|\s+and\s+/i).map(p=>p.trim()).filter(Boolean);
+    const knownParts = parts.filter(p=>KNOWN_PAGES.has(p.toLowerCase()));
+    if(knownParts.length === 0) continue;
     for(const p of parts){
       if(!/^[A-Za-z][A-Za-z0-9 /&'-]{1,30}$/.test(p)) continue;
       if(/\b(but|yes|no|not|only|needed|required)\b/i.test(p)) continue;
-      const pIdx = text.toLowerCase().indexOf(p.toLowerCase(), lm.index);
+      const key = p.toLowerCase();
+      if(!KNOWN_PAGES.has(key)) continue;
+      const pIdx = text.toLowerCase().indexOf(key, lm.index);
       if(pIdx === -1) continue;
-      if(results.some(r=>r.name && r.name.toLowerCase()===p.toLowerCase())) continue;
-      if(hasNegationNear(text, pIdx, p.length)) continue;
-      const hedged = isHedgedNear(text, pIdx, p.length, 5);
-      results.push({ value: p, name: p, quote: exactQuote(text, lm.index, chunk.length), idx: pIdx, hedged, isName:true });
+      addNamedPage(p, exactQuote(text, lm.index, chunk.length), pIdx, isHedgedNear(text, pIdx, p.length, 5));
     }
+  }
+  // Explicit "X page/screen" phrasing (noun phrase, max 3 words, not adjective/adverb)
+  const explicitRe = /\b([A-Za-z][A-Za-z0-9/&'-]*(?:\s+[A-Za-z][A-Za-z0-9/&'-]*){0,2})\s+(?:page|screen)s?\b/ig;
+  while((m=explicitRe.exec(text))){
+    const name = m[1].trim();
+    const key = name.toLowerCase();
+    if(['landing','web','home','a','one','single','full','main','this','that','each','every','the','my','our','new','next'].includes(key)) {
+      if(key !== 'home') continue;
+    }
+    if(isBadPageName(name)) continue;
+    const looksLikeCount = /^\d+(\s*(or|-|to)\s*\d+)?$/.test(key);
+    if(looksLikeCount) continue;
+    addNamedPage(name, exactQuote(text, m.index, m[0].length), m.index + (m[0].toLowerCase().indexOf(name.toLowerCase())), isHedgedNear(text, m.index, m[0].length, 5));
   }
   return results;
 }

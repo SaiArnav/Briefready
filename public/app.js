@@ -25,6 +25,7 @@
     $('userRole').textContent = user ? user.roleLabel : 'Not logged in';
     $('userAvatar').textContent = user ? user.name.trim().charAt(0).toUpperCase() : '?';
     document.body.classList.toggle('logged-in', !!user);
+    showAnalyzeHint();
   }
   function showAuth() { $('authOverlay').classList.remove('hidden'); document.body.classList.add('auth-open'); setTimeout(()=>{ const e=$('authEmail'); if(e) e.focus(); },0); }
   function hideAuth() { const btn = document.activeElement && document.activeElement.id ? document.activeElement : $('authSubmit'); if (window.briefWaveFrom) window.briefWaveFrom(btn); $('authOverlay').classList.add('hidden'); document.body.classList.remove('auth-open'); }
@@ -66,11 +67,11 @@
       } else {
         await doAuth({ email: $('authEmail').value, password: $('authPassword').value }, '/api/auth/login');
       }
-    } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); $('authOverlay').querySelector('.auth-card').classList.remove('shake'); void $('authOverlay').offsetWidth; $('authOverlay').querySelector('.auth-card').classList.add('shake'); }
+    } catch (ex) { err.textContent = friendlyError(ex, 'Something went wrong. Please try again.'); err.classList.remove('hidden'); $('authOverlay').querySelector('.auth-card').classList.remove('shake'); void $('authOverlay').offsetWidth; $('authOverlay').querySelector('.auth-card').classList.add('shake'); }
   });
   $('btnDemo').addEventListener('click', async () => {
     try { await doAuth({ email: 'demo@briefready.app', password: 'demo1234' }, '/api/auth/login'); }
-    catch (ex) { const err = $('authError'); err.textContent = ex.message; err.classList.remove('hidden'); }
+    catch (ex) { const err = $('authError'); err.textContent = friendlyError(ex, 'Something went wrong. Please try again.'); err.classList.remove('hidden'); }
   });
   $('btnLogout').addEventListener('click', async () => {
     try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch {}
@@ -94,7 +95,7 @@
       $('profileModal').classList.add('hidden');
       burstStamps(3);
       refreshProfileOnCurrentAnalysis();
-    } catch (ex) { const err = $('profileError'); err.textContent = ex.message; err.classList.remove('hidden'); }
+    } catch (ex) { const err = $('profileError'); err.textContent = friendlyError(ex, 'Something went wrong. Please try again.'); err.classList.remove('hidden'); }
   });
   $('navMyBriefs').addEventListener('click', async () => {
     $('briefsModal').classList.remove('hidden');
@@ -122,45 +123,28 @@
         renderAll();
         showView('workspace');
       }));
-    } catch (ex) { list.innerHTML = '<p class="muted small">' + escapeHtml(ex.message) + '</p>'; }
+    } catch (ex) { list.innerHTML = '<p class="muted small">' + escapeHtml(friendlyError(ex, 'Something went wrong. Please try again.')) + '</p>'; }
   });
   $('btnCloseBriefs').addEventListener('click', () => $('briefsModal').classList.add('hidden'));
   async function initAuth() {
     const params = new URLSearchParams(window.location.search);
     const googleStatus = params.get('google');
-    if (params.get('token')) {
-      authState.token = params.get('token');
-      localStorage.setItem('briefready_token', authState.token);
-      const isNew = params.get('new') === '1';
+    // Always show login first on load/refresh. Do not auto-enter from a stored session.
+    if (params.get('token') || googleStatus) {
       window.history.replaceState({}, '', window.location.pathname);
-      try {
-        const r = await apiFetch('/api/auth/me');
-        const data = await r.json();
-        if (!data.ok) throw new Error('expired');
-        setUser(data.user);
-        hideAuth();
-        if (isNew) setTimeout(() => $('userChip').click(), 900); // pick a role
-        return;
-      } catch { setUser(null, ''); showAuth(); return; }
     }
+    try { if (authState.token) await apiFetch('/api/auth/logout', { method: 'POST' }); } catch {}
+    setUser(null, '');
+    showAuth();
     if (googleStatus) {
-      window.history.replaceState({}, '', window.location.pathname);
       const messages = {
         not_configured: 'Google login is not set up yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server (see README).',
         cancelled: 'Google sign-in was cancelled.',
         expired: 'Google sign-in expired. Please try again.',
         failed: 'Google sign-in failed. Please try again or use email.',
       };
-      setTimeout(() => { const err = $('authError'); err.textContent = messages[googleStatus] || messages.failed; err.classList.remove('hidden'); }, 400);
+      setTimeout(() => { const err = $('authError'); if (!err) return; err.textContent = messages[googleStatus] || messages.failed; err.classList.remove('hidden'); }, 400);
     }
-    if (!authState.token) { setUser(null); showAuth(); return; }
-    try {
-      const r = await apiFetch('/api/auth/me');
-      const data = await r.json();
-      if (!data.ok) throw new Error('expired');
-      setUser(data.user);
-      hideAuthSilent();
-    } catch { setUser(null, ''); showAuth(); }
   }
   function hideAuthSilent() { $('authOverlay').classList.add('hidden'); document.body.classList.remove('auth-open'); }
 
@@ -222,6 +206,7 @@
     document.querySelectorAll('#view-' + name + ' .reveal').forEach(el => el.classList.add('revealed'));
     if (window.gsap) window.gsap.set('#view-' + name + ' .panel', { clearProps: 'opacity,transform' });
     if (window.ScrollTrigger) setTimeout(() => window.ScrollTrigger.refresh(), 80);
+    showAnalyzeHint();
   }
   window.showView = showView;
   document.querySelectorAll('.nav-link[data-view]').forEach(link =>
@@ -311,10 +296,10 @@
     if (!giveUsList) return;
     if (!list.length) { giveUsList.innerHTML = '<span class="muted">No extra prompts for this type.</span>'; return; }
     giveUsList.innerHTML = list.map(g => `
-      <button type="button" class="giveus-item ${g.present?'present':'missing'}" ${g.present?'disabled':''} data-insert="${escapeHtml(g.insert||'')}" data-present="${g.present?'1':'0'}">
+      <button type="button" class="giveus-item ${g.present?'present':'missing'}" data-insert="${escapeHtml(g.insert||'')}" data-present="${g.present?'1':'0'}">
         <span class="giveus-tick">${g.present ? '✓' : '+'}</span>
         <span class="giveus-label">${escapeHtml(g.label)}</span>
-        <span class="giveus-hint">${g.present ? 'already mentioned' : 'click to add'}</span>
+        <span class="giveus-hint">${g.present ? 'found in analysis' : 'click to add'}</span>
       </button>`).join('');
     giveUsList.querySelectorAll('.giveus-item').forEach(btn => btn.addEventListener('click', () => {
       if (btn.dataset.present === '1') return;
@@ -325,37 +310,31 @@
       sourceText.value = cur + (needsNl ? '\n' : '') + ins;
       updateAnalyzeState();
       sourceText.focus();
-      // update local giveUs ticks
-      btn.dataset.present = '1';
-      btn.classList.remove('missing'); btn.classList.add('present');
-      const tick = btn.querySelector('.giveus-tick'); if (tick) tick.textContent = '✓';
-      const hint = btn.querySelector('.giveus-hint'); if (hint) hint.textContent = 'already mentioned';
+      // Insert starter label only; tick appears only after re-analysis finds a real value.
     }));
   }
 
   function localGiveUs(){
-    // lightweight client-side mirror so giveUs shows before analysis / on domain change
+    // Before analysis, keep items missing/click-to-add. Ticks come from analysis results.
     const domain = (domainSelect && domainSelect.value) || 'general';
-    const src = (sourceText.value || '').toLowerCase();
-    const has = (pats)=>pats.some(p=>p.test?p.test(src):src.includes(p));
     const common = [
-      {label:'Number of pages', key:'pages', insert:'Number of pages: ', present:has([/\b\d+\s*pages?\b/])},
-      {label:'Domain name (website address)', key:'domain', insert:'Domain name: ', present:has([/domain/,/\.com|\.in|\.org|\.net/])},
-      {label:'Business address', key:'address', insert:'Business address: ', present:has([/address/,/location/])},
-      {label:'Phone number', key:'phone', insert:'Phone: ', present:has([/phone/,/mobile/,/\+?\d[\d\s-]{8,}/])},
-      {label:'Social media links', key:'social', insert:'Social links: ', present:has([/instagram/,/facebook/,/youtube/,/twitter|x\.com/,/linkedin/,/social/])},
-      {label:'Logo ready?', key:'logo', insert:'Logo: (ready / need help)\n', present:has([/logo/])},
-      {label:'Photos ready?', key:'photos', insert:'Photos: (ready / need help)\n', present:has([/photo/,/images?/])}
+      {label:'Number of pages', key:'pages', insert:'Number of pages: ', present:false},
+      {label:'Domain name (website address)', key:'domain', insert:'Domain name: ', present:false},
+      {label:'Business address', key:'address', insert:'Business address: ', present:false},
+      {label:'Phone number', key:'phone', insert:'Phone: ', present:false},
+      {label:'Social media links', key:'social', insert:'Social links: ', present:false},
+      {label:'Logo ready?', key:'logo', insert:'Logo: (ready / need help)\n', present:false},
+      {label:'Photos ready?', key:'photos', insert:'Photos: (ready / need help)\n', present:false}
     ];
     const byDomain = {
-      restaurant: [{label:'Reservation/booking needed?', key:'booking', insert:'Booking needed: (yes/no)\n', present:has([/booking/,/reservation/])}, {label:'Menu items and prices', key:'menu', insert:'Menu and prices: ', present:has([/menu/])}],
-      clinic: [{label:'Appointment booking needed?', key:'booking', insert:'Appointment booking: (yes/no)\n', present:has([/appoint/,/booking/])}],
-      ecommerce: [{label:'Number of products', key:'products', insert:'Number of products: ', present:has([/product/])}, {label:'Payment method', key:'payment', insert:'Payment method: ', present:has([/payment/,/cod/,/gateway/])}],
-      salon: [{label:'Services and prices', key:'services', insert:'Services and prices: ', present:has([/service/,/price/])}],
-      gym: [{label:'Membership plans', key:'plans', insert:'Membership plans: ', present:has([/plan/,/membership/])}],
-      real_estate: [{label:'Property listings count', key:'listings', insert:'Number of properties: ', present:has([/property/,/listing/])}],
-      education: [{label:'Courses list', key:'courses', insert:'Courses: ', present:has([/course/,/class/])}],
-      portfolio: [{label:'Work samples ready?', key:'samples', insert:'Work samples: (ready / need help)\n', present:has([/sample/,/portfolio/])}],
+      restaurant: [{label:'Reservation/booking needed?', key:'booking', insert:'Booking needed: (yes/no)\n', present:false}, {label:'Menu items and prices', key:'menu', insert:'Menu and prices: ', present:false}],
+      clinic: [{label:'Appointment booking needed?', key:'booking', insert:'Appointment booking: (yes/no)\n', present:false}],
+      ecommerce: [{label:'Number of products', key:'products', insert:'Number of products: ', present:false}, {label:'Payment method', key:'payment', insert:'Payment method: ', present:false}],
+      salon: [{label:'Services and prices', key:'services', insert:'Services and prices: ', present:false}],
+      gym: [{label:'Membership plans', key:'plans', insert:'Membership plans: ', present:false}],
+      real_estate: [{label:'Property listings count', key:'listings', insert:'Number of properties: ', present:false}],
+      education: [{label:'Courses list', key:'courses', insert:'Courses: ', present:false}],
+      portfolio: [{label:'Work samples ready?', key:'samples', insert:'Work samples: (ready / need help)\n', present:false}],
       general: [], other: []
     };
     return [...common, ...(byDomain[domain]||[])];
@@ -370,21 +349,43 @@
       if (!data.ok) throw new Error(data.error||'Could not update profile');
       state.brief = data.brief; state.result = data.brief;
       renderAll();
-    } catch(e) { showError(e.message); }
+    } catch(e) { showError(friendlyError(e, 'Something went wrong. Please try again.')); }
   }
   if (domainSelect) domainSelect.addEventListener('change', () => { state.domain = domainSelect.value; renderGiveUs(localGiveUs()); refreshProfileOnCurrentAnalysis(); });
   // initial
   renderGiveUs(localGiveUs());
 
-  function showError(msg){ inputError.textContent = msg; inputError.classList.toggle('hidden', !msg); }
+  function showError(msg){ const text = msg ? friendlyError(msg, 'Something went wrong. Please try again.') : ''; inputError.textContent = text; inputError.classList.toggle('hidden', !text); }
   function setLoading(on){
     $('analysisEmpty').classList.toggle('hidden', on || !!state.result);
     $('analysisLoading').classList.toggle('hidden', !on);
     $('analysisResults').classList.toggle('hidden', on || !state.result);
   }
   function escapeHtml(s){ return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function friendlyError(ex, fallback){
+    const fallbackMsg = fallback || 'Something went wrong. Please try again.';
+    const raw = (ex && typeof ex === 'object' && 'message' in ex) ? ex.message : ex;
+    const msg = String(raw == null ? '' : raw).trim();
+    if (!msg) return fallbackMsg;
+    if (/Cannot\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/i.test(msg)) return fallbackMsg;
+    if (/\bTypeError\b|\bReferenceError\b|\bSyntaxError\b|\bRangeError\b|\bURIError\b|\bat\s+\S+|Failed to fetch|NetworkError|Load failed|ECONN|ENOTFOUND|EAI_AGAIN/i.test(msg)) return fallbackMsg;
+    if (/^<!doctype|^<html/i.test(msg) || msg.length > 180) return fallbackMsg;
+    return msg;
+  }
+  function showAnalyzeHint(){
+    try {
+      const el = $('inputHint');
+      if (!el) return;
+      const hasUser = !!(authState && authState.user);
+      const textEl = (typeof sourceText !== 'undefined' && sourceText) ? sourceText : $('sourceText');
+      const fileEl = (typeof fileInput !== 'undefined' && fileInput) ? fileInput : $('fileInput');
+      const hasText = !!(textEl && String(textEl.value || '').trim());
+      const hasFile = !!(fileEl && fileEl.files && fileEl.files[0]);
+      el.classList.toggle('hidden', !(hasUser && !hasText && !hasFile));
+    } catch (_) { /* hint is non-critical */ }
+  }
 
-  function updateAnalyzeState(){ btnAnalyze.disabled = !sourceText.value.trim() && !fileInput.files[0]; }
+  function updateAnalyzeState(){ btnAnalyze.disabled = !sourceText.value.trim() && !fileInput.files[0]; showAnalyzeHint(); }
   sourceText.addEventListener('input', () => { updateAnalyzeState(); showError(''); });
   fileInput.addEventListener('change', async () => {
     showError('');
@@ -405,7 +406,7 @@
     } catch(e) {
       fileInput.value = '';
       fileName.textContent = 'No file chosen';
-      showError(e.message);
+      showError(friendlyError(e, 'Something went wrong. Please try again.'));
     }
     updateAnalyzeState();
   });
@@ -451,7 +452,7 @@
       renderAll();
       celebrate(btnAnalyze, '✓ Analysed', document.querySelectorAll('.grid .panel')[1], 'ANALYSED ✓', 'amber');
     } catch(e) {
-      showError(e.message);
+      showError(friendlyError(e, 'Something went wrong. Please try again.'));
       state.result = null;
       $('analysisEmpty').classList.remove('hidden');
       $('analysisResults').classList.add('hidden');
@@ -472,6 +473,7 @@
     renderQuestions(r);
     renderGate(r);
     renderSource(r);
+    renderGiveUs(r.profile && Array.isArray(r.profile.giveUs) ? r.profile.giveUs : localGiveUs());
     $('btnRunGate').disabled = false;
     $('btnApprove').disabled = false;
     $('btnCopyMsg').disabled = !(r.message);
@@ -651,7 +653,7 @@
       state.brief = data.brief;
       renderGateResult(data.gate);
       $('approveStatus').textContent = state.brief.status === 'approved' ? `Approved ${state.brief.approvedAt?new Date(state.brief.approvedAt).toLocaleString():''}` : 'Not approved yet.';
-    } catch(e){ alert(e.message); }
+    } catch(e){ alert(friendlyError(e, 'Something went wrong. Please try again.')); }
   });
 
   $('btnApprove').addEventListener('click', async () => { if (window.briefWaveFrom) window.briefWaveFrom($('btnApprove'), [[29,92,58],[255,229,138],[184,134,47]]);
@@ -673,7 +675,7 @@
       state.brief = data.brief; state.result.status='approved'; state.result.approvedAt=data.brief.approvedAt; state.result.approvedSnapshot=data.snapshot;
       $('approveStatus').textContent = `Approved ${new Date(data.brief.approvedAt).toLocaleString()}. Baseline snapshot saved.`; renderAll();
       celebrate($('btnApprove'), '✓ Approved', document.querySelectorAll('.grid .panel')[2], 'APPROVED ✓', 'green');
-    } catch(e){ $('approveStatus').textContent = e.message; }
+    } catch(e){ $('approveStatus').textContent = friendlyError(e, 'Something went wrong. Please try again.'); }
   });
 
   async function downloadExport(format){
@@ -698,7 +700,7 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(href), 1000);
     } catch(e) {
-      showError('Export failed: ' + (e.message || 'Please try again.'));
+      showError(friendlyError(e, 'Something went wrong. Please try again.'));
     }
   }
   $('btnExportMd').addEventListener('click', ()=>downloadExport('md'));
@@ -732,7 +734,7 @@
       const json = JSON.parse(txt);
       state.snapshotLoaded = json.snapshot ? json.snapshot : json;
       $('scopeStatus').textContent = `Snapshot loaded (${(state.snapshotLoaded.items||[]).length} items).`;
-    } catch(err){ $('scopeStatus').textContent = 'Could not read snapshot JSON: ' + err.message; }
+    } catch(err){ $('scopeStatus').textContent = friendlyError(err, 'Could not read the snapshot file. Please try again.'); }
   });
 
   $('btnScopeCheck').addEventListener('click', async () => {
@@ -761,7 +763,7 @@
           <div class="q">Evidence: "${escapeHtml(a.quote||a.evidenceQuote||'')}"</div>
           <div class="q">${escapeHtml(a.reason||'')}</div>
         </div>`).join('') : '<div class="scope-add" style="border-color:#446a56;background:rgba(127,176,149,.05)"><strong>No scope creep detected.</strong><div class="q">The new request does not add items outside the approved baseline.</div></div>';
-    } catch(e){ $('scopeStatus').textContent = e.message; }
+    } catch(e){ $('scopeStatus').textContent = friendlyError(e, 'Something went wrong. Please try again.'); }
   });
 
   function renderSource(r, highlightId){

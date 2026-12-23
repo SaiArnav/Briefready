@@ -120,7 +120,7 @@ function analyze(sourceText, meta={}){
       // remove profile-sourced missing items not relevant to current domain
       const keepMissing = new Set(checklist.filter(c=>c.scope==='domain' && !c.present).map(c=>c.label.toLowerCase()));
       for (let i=items.length-1;i>=0;i--){ const it=items[i]; if(it.source==='profile' && it.status==='Missing' && !keepMissing.has((it.label||'').toLowerCase())) items.splice(i,1); }
-      const giveUs = profileMod.buildGiveUs(source, profile.domain);
+      const giveUs = profileMod.buildGiveUs(source, profile.domain, items);
       const benefits = (profile.role === 'client_owner') ? profileMod.buildBenefits(items, source, profile.role) : [];
       const message = buildProfileMessage(merged);
       qres.questions = merged;

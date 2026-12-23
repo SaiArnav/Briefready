@@ -152,6 +152,28 @@ total++; pass += test('Bakery input: all Confirmed, only Approval+Done Missing, 
   }
 });
 
+total++; pass += test('False page extraction: shop/simple/modern/ASAP produce zero Page items', () => {
+  const r = analyze('I want a website for my shop, simple and modern, ASAP');
+  const pageItems = r.items.filter(i=>i.category==='pages');
+  assert(pageItems.length===0, 'expected zero Page items, got '+pageItems.map(i=>i.label+':'+i.value).join(', '));
+});
+
+total++; pass += test('Bakery page list: Home, menu, about, gallery, contact all Confirmed', () => {
+  const r = analyze('5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact. We will provide photos and text. Online booking form needed.');
+  for(const label of ['Home','menu','about','gallery','contact']){
+    const it = r.items.find(i=>i.category==='pages' && i.label.toLowerCase()==='page: '+label.toLowerCase());
+    assert(it && it.status==='Confirmed', label+' should be Confirmed page, got '+(it?it.status:'missing'));
+  }
+});
+
+total++; pass += test('Explicit page phrasing: pricing page and FAQ page Confirmed', () => {
+  const r = analyze('We need a pricing page and FAQ page');
+  const pricing = r.items.find(i=>i.category==='pages' && /pricing/i.test(i.label));
+  const faq = r.items.find(i=>i.category==='pages' && /faq/i.test(i.label));
+  assert(pricing && pricing.status==='Confirmed', 'Pricing page should be Confirmed, got '+(pricing?pricing.status:'missing'));
+  assert(faq && faq.status==='Confirmed', 'FAQ page should be Confirmed, got '+(faq?faq.status:'missing'));
+});
+
 // TEST: Hedge across sentence boundary + "Around 5 pages maybe" -> Unclear
 total++; pass += test('Hedge: pages Confirmed, blog Unclear (across sentence); "Around 5 pages maybe" -> Unclear', () => {
   const r1 = analyze('5 pages website. Maybe add a blog later.');
@@ -291,6 +313,56 @@ total++; pass += test('Profile: switching profile updates questions; General+Gen
   const textsFR = mergedFR.map(q=>q.text.toLowerCase());
   assert(textsFR.some(t=>t.includes('menu')), 'freelancer+restaurant should include domain questions');
   assert(textsFR.some(t=>t.includes('payment')), 'freelancer role should include payment terms');
+});
+
+
+// TEST: GiveUs ticks come from analysis results (not raw/empty starter labels)
+total++; pass += test('GiveUs: vague app text -> all missing after analysis', () => {
+  const r = analyze('Need a cool modern app, simple and fast. Make it professional and user-friendly. ASAP. Cheap if possible.', { role:'general', domain:'general' });
+  const giveUs = r.profile.giveUs || [];
+  assert(giveUs.length > 0, 'giveUs should exist');
+  assert(giveUs.every(g=>g.present===false), 'all giveUs should be false for vague text: ' + JSON.stringify(giveUs.filter(g=>g.present)));
+});
+
+total++; pass += test('GiveUs: Priya restaurant text ticks from analysis evidence', () => {
+  const r = analyze(sample, { role:'general', domain:'restaurant' });
+  const map = {}; (r.profile.giveUs||[]).forEach(g=>{ map[g.key]=g.present; });
+  assert(map.pages===true, 'pages should tick');
+  assert(map.booking===true, 'booking should tick');
+  assert(map.domain===false, 'domain should not tick');
+  assert(map.address===false, 'address should not tick');
+  assert(map.phone===false, 'phone should not tick');
+  assert(map.social===false, 'social should not tick');
+  assert(map.logo===false, 'logo should not tick');
+});
+
+total++; pass += test('GiveUs: bakery text ticks pages/booking/photos from analysis', () => {
+  const text = '5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact. We will provide photos and text. Online booking form needed.';
+  const r = analyze(text, { role:'client_owner', domain:'restaurant' });
+  const map = {}; (r.profile.giveUs||[]).forEach(g=>{ map[g.key]=g.present; });
+  assert(map.pages===true, 'pages should tick');
+  assert(map.booking===true, 'booking should tick');
+  assert(map.photos===true, 'photos should tick');
+});
+
+total++; pass += test('GiveUs: phone and domain tick from real values in analysis', () => {
+  const r = analyze('Phone: 9876543210\nDomain name: bakery.in\nNeed a 5 page bakery website.', { role:'general', domain:'restaurant' });
+  const map = {}; (r.profile.giveUs||[]).forEach(g=>{ map[g.key]=g.present; });
+  assert(map.phone===true, 'phone should tick');
+  assert(map.domain===true, 'domain should tick');
+});
+
+total++; pass += test('GiveUs: empty starter lines stay missing after analysis', () => {
+  const text = 'Need a bakery website.\nDomain name: \nBusiness address: \nPhone: \nSocial links: \nLogo: (ready / need help)\nPhotos: (ready / need help)\nBooking needed: (yes/no)\n';
+  const r = analyze(text, { role:'general', domain:'restaurant' });
+  const map = {}; (r.profile.giveUs||[]).forEach(g=>{ map[g.key]=g.present; });
+  assert(map.domain===false, 'empty domain should be missing');
+  assert(map.address===false, 'empty address should be missing');
+  assert(map.phone===false, 'empty phone should be missing');
+  assert(map.social===false, 'empty social should be missing');
+  assert(map.logo===false, 'empty logo should be missing');
+  assert(map.photos===false, 'empty photos should be missing');
+  assert(map.booking===false, 'empty booking should be missing');
 });
 
 // TEST: Dropdown search filters options (typing "rest" shows Restaurant)
@@ -592,6 +664,48 @@ total++; pass += test('QuickWin workflow: approval floor, session expiry, demo i
   assert(r.status===0 && r.stdout.includes('QUICKWIN_OK'), 'quickwin subprocess: '+(r.stderr||r.stdout));
 });
 
+
+total++; pass += test('Menu present check: menu page only -> not present, question stays', () => {
+  const r = analyze('5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact. We will provide photos and text. Online booking form needed.', { role:'client_owner', domain:'restaurant' });
+  const menuGive = (r.profile.giveUs||[]).find(g=>/menu items and prices/i.test(g.label));
+  assert(menuGive && menuGive.present===false, 'menu should be not present for menu page only');
+  const menuQ = (r.questions||[]).some(q=>/menu items and prices ready to share/i.test(q.text));
+  assert(menuQ, 'menu question should be present when menu/prices not ready');
+});
+
+total++; pass += test('Menu present check: prices ready -> present, question absent', () => {
+  const r = analyze('Menu with prices ready, burger Rs 199', { role:'client_owner', domain:'restaurant' });
+  const menuGive = (r.profile.giveUs||[]).find(g=>/menu items and prices/i.test(g.label));
+  assert(menuGive && menuGive.present===true, 'menu should be present when prices evidence exists');
+  const menuQ = (r.questions||[]).some(q=>/menu items and prices ready to share/i.test(q.text));
+  assert(!menuQ, 'menu question should be absent when menu/prices are present');
+});
+
+total++; pass += test('Delivery relevance: booking-only bakery has no delivery item/question', () => {
+  const r = analyze('5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact. We will provide photos and text. Online booking form needed.', { role:'client_owner', domain:'restaurant' });
+  const deliveryItem = r.items.find(i=>/delivery area/i.test(i.label));
+  const deliveryQ = (r.questions||[]).some(q=>/which area do you deliver to/i.test(q.text));
+  assert(!deliveryItem, 'delivery item should not appear for booking-only input');
+  assert(!deliveryQ, 'delivery question should not appear for booking-only input');
+});
+
+total++; pass += test('Delivery relevance: online ordering without area -> Missing + question', () => {
+  const r = analyze('Restaurant website, online ordering needed', { role:'client_owner', domain:'restaurant' });
+  const deliveryItem = r.items.find(i=>/delivery area/i.test(i.label));
+  const deliveryQ = (r.questions||[]).some(q=>/which area do you deliver to/i.test(q.text));
+  assert(deliveryItem && deliveryItem.status==='Missing', 'delivery area should be Missing');
+  assert(deliveryQ, 'delivery question should be shown');
+});
+
+total++; pass += test('Delivery relevance: ordering with area -> Confirmed/present, no question', () => {
+  const r = analyze('Online ordering, delivery within 5 km', { role:'client_owner', domain:'restaurant' });
+  const deliveryMissing = r.items.find(i=>/delivery area/i.test(i.label) && i.status==='Missing');
+  const deliveryQ = (r.questions||[]).some(q=>/which area do you deliver to/i.test(q.text));
+  const deliveryCheck = (r.profile.checklist||[]).find(c=>/delivery area/i.test(c.label));
+  assert(!deliveryMissing, 'delivery area should not be Missing when area stated');
+  assert(!deliveryQ, 'delivery question should not be shown when area stated');
+  assert(deliveryCheck && deliveryCheck.present===true, 'delivery checklist should be present/confirmed');
+});
 
 console.log(`
 ${pass}/${total} tests passed`);
