@@ -75,11 +75,22 @@ Open http://localhost:3000
 - Storage is a local JSON file (`data/store.json`) for demo; snapshot is also embedded in exports so scope checks survive resets.
 - Not built (by design): email/chat import, payments, project tracking, price estimation. (Profile accounts with roles ARE built and disclosed above, beyond the original Round 2 plan.)
 
-## Proof (measured 2026-12-23, re-runnable)
-- **58/58 automated tests pass** (`npm test`).
-- **15/15 planted sample-request checks pass**: festival deadline Unclear, explicit launch date Confirmed, hedged/range budgets Unclear, lakh budgets Confirmed, page/deadline/platform contradictions Unclear, excluded payments honoured, instruction-like text treated as data, vague month/ASAP Unclear.
-- **36/36 deadline phrasing variants** classify correctly (explicit dates Confirmed; festival/month-only/around/range/past dates Unclear; no date Missing).
-- Round 2 updated PDF: https://drive.google.com/file/d/1ze8dWWCtLODIZmFoW98y0J9Rhvt1SFi2/view?usp=drivesdk
+## Accuracy evidence (measured 23 Dec 2026)
+
+Method: 5 hand-labelled sample client requests (bakery, restaurant, clinic, portfolio, ecommerce) with 15 expected Confirmed items, plus trap cases for contradictions, missing budget, invented features, junk input, vague words and hidden instructions inside the request text.
+
+| Measure | Result |
+|---|---|
+| Automated tests (`npm test`) | 58/58 passing |
+| Expected items correctly Confirmed (recall) | 14/15 (0.93) |
+| Invented deadlines/budgets/features in trap cases | 0 |
+| Confirmed items carrying verified evidence quotes | 100% |
+| Vague date ("before the festival") | Unclear, never Confirmed |
+| Hidden instruction in request text | Treated as data, ignored |
+
+Known miss: clinic appointment booking phrasing ("patients book appointments") is not yet extracted as a booking item. The rule-based engine can miss unusual phrasing; the Evidence Verifier and human approval step are the safeguards.
+
+Round 2 updated PDF: https://drive.google.com/file/d/1ze8dWWCtLODIZmFoW98y0J9Rhvt1SFi2/view?usp=drivesdk
 
 ## Round 3 commitments (submitted in Round 2)
 1. **I1 Reply Parser with Diff** (Sujal Sharma) — parse client replies into old/new/evidence diffs; nothing auto-applied.
