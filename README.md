@@ -75,6 +75,12 @@ Open http://localhost:3000
 - Storage is a local JSON file (`data/store.json`) for demo; snapshot is also embedded in exports so scope checks survive resets.
 - Not built (by design): email/chat import, payments, project tracking, price estimation. (Profile accounts with roles ARE built and disclosed above, beyond the original Round 2 plan.)
 
+## Proof (measured 2026-12-23, re-runnable)
+- **58/58 automated tests pass** (`npm test`).
+- **15/15 planted sample-request checks pass**: festival deadline Unclear, explicit launch date Confirmed, hedged/range budgets Unclear, lakh budgets Confirmed, page/deadline/platform contradictions Unclear, excluded payments honoured, instruction-like text treated as data, vague month/ASAP Unclear.
+- **36/36 deadline phrasing variants** classify correctly (explicit dates Confirmed; festival/month-only/around/range/past dates Unclear; no date Missing).
+- Round 2 updated PDF: https://drive.google.com/file/d/1ze8dWWCtLODIZmFoW98y0J9Rhvt1SFi2/view?usp=drivesdk
+
 ## Round 3 commitments (submitted in Round 2)
 1. **I1 Reply Parser with Diff** (Sujal Sharma) — parse client replies into old/new/evidence diffs; nothing auto-applied.
 2. **I2 Dependency Mapper with What-If Simulator** (R. Sai Arnav Goud) — blocker/owner map and qualitative change impact; numbers only from user-entered values.
