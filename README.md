@@ -82,13 +82,13 @@ Method: 5 hand-labelled sample client requests (bakery, restaurant, clinic, port
 | Measure | Result |
 |---|---|
 | Automated tests (`npm test`) | 58/58 passing |
-| Expected items correctly Confirmed (recall) | 14/15 (0.93) |
+| Expected items correctly Confirmed (recall) | 15/15 (1.00) |
 | Invented deadlines/budgets/features in trap cases | 0 |
 | Confirmed items carrying verified evidence quotes | 100% |
 | Vague date ("before the festival") | Unclear, never Confirmed |
 | Hidden instruction in request text | Treated as data, ignored |
 
-Known miss: clinic appointment booking phrasing ("patients book appointments") is not yet extracted as a booking item. The rule-based engine can miss unusual phrasing; the Evidence Verifier and human approval step are the safeguards.
+Note: the rule-based engine can still miss unusual phrasing outside these samples; the Evidence Verifier and human approval step are the safeguards.
 
 Round 2 updated PDF: https://drive.google.com/file/d/1ze8dWWCtLODIZmFoW98y0J9Rhvt1SFi2/view?usp=drivesdk
 
