@@ -122,13 +122,26 @@ function hasMenuReadyEvidence(source){
   return false;
 }
 
+function hasDeliveryIntent(source){
+  const t = norm(source);
+  return /\b(deliver|delivery|home delivery|online ordering|order online|online order)\b/i.test(t);
+}
+
+function hasDeliveryAreaEvidence(source){
+  const t = norm(source);
+  if(!t) return false;
+  if(/\b(delivery\s+area|deliver\s+to|delivery\s+within|deliver\s+within|delivery\s+radius|within\s+\d+\s*(?:km|kilometers?|kilometres?|miles?|mi))\b/i.test(t)) return true;
+  if(/\b(deliver(y|ies)?\s+(across|in|around|to)\s+[a-z][a-z\s]{1,30})\b/i.test(t)) return true;
+  return false;
+}
+
 function domainChecklist(domain){
   const d = norm(domain);
   const map = {
     restaurant: [
       {label:'Menu items and prices', key:'menu_items', test:s=>hasMenuReadyEvidence(s)},
       {label:'Ordering or table booking needed', key:'order_booking', test:s=>has(s,[/order/,/booking/,/reservation/])},
-      {label:'Delivery area (if delivery)', key:'delivery_area', test:s=>has(s,[/deliver/,/delivery area/])}
+      {label:'Delivery area (if delivery)', key:'delivery_area', when:s=>hasDeliveryIntent(s), test:s=>hasDeliveryAreaEvidence(s)}
     ],
     clinic: [
       {label:'Appointment booking needed', key:'appt', test:s=>has(s,[/appoint/,/booking/])},
@@ -203,7 +216,10 @@ function giveUsGuide(domain){
 function buildChecklist(source, domain){
   const items = [];
   for (const c of universalChecklist()) items.push({ ...c, present: !!c.test(source), scope:'universal' });
-  for (const c of domainChecklist(domain)) items.push({ ...c, present: !!c.test(source), scope:'domain' });
+  for (const c of domainChecklist(domain)) {
+    if (c.when && !c.when(source)) continue;
+    items.push({ ...c, present: !!c.test(source), scope:'domain' });
+  }
   return items;
 }
 
@@ -267,8 +283,11 @@ function buildProfileQuestions(profile, items, contradictions, vagueFlags, sourc
   for(const q of universalQuestions()){ if(!suppress[q.key]) add(q, 'universal', 1); }
   // Domain next
   const menuReady = hasMenuReadyEvidence(sourceText);
+  const deliveryIntent = hasDeliveryIntent(sourceText);
+  const deliveryAreaKnown = hasDeliveryAreaEvidence(sourceText);
   for(const q of domainQuestions(domain)){
     if(q.key === 'menu_ready' && menuReady) continue;
+    if(q.key === 'delivery_area' && (!deliveryIntent || deliveryAreaKnown)) continue;
     add(q, 'domain', 2);
   }
   // Role next

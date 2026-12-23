@@ -631,6 +631,32 @@ total++; pass += test('Menu present check: prices ready -> present, question abs
   assert(!menuQ, 'menu question should be absent when menu/prices are present');
 });
 
+total++; pass += test('Delivery relevance: booking-only bakery has no delivery item/question', () => {
+  const r = analyze('5 pages bakery website by 10 Jan 2027. Budget Rs 40000. Home, menu, about, gallery, contact. We will provide photos and text. Online booking form needed.', { role:'client_owner', domain:'restaurant' });
+  const deliveryItem = r.items.find(i=>/delivery area/i.test(i.label));
+  const deliveryQ = (r.questions||[]).some(q=>/which area do you deliver to/i.test(q.text));
+  assert(!deliveryItem, 'delivery item should not appear for booking-only input');
+  assert(!deliveryQ, 'delivery question should not appear for booking-only input');
+});
+
+total++; pass += test('Delivery relevance: online ordering without area -> Missing + question', () => {
+  const r = analyze('Restaurant website, online ordering needed', { role:'client_owner', domain:'restaurant' });
+  const deliveryItem = r.items.find(i=>/delivery area/i.test(i.label));
+  const deliveryQ = (r.questions||[]).some(q=>/which area do you deliver to/i.test(q.text));
+  assert(deliveryItem && deliveryItem.status==='Missing', 'delivery area should be Missing');
+  assert(deliveryQ, 'delivery question should be shown');
+});
+
+total++; pass += test('Delivery relevance: ordering with area -> Confirmed/present, no question', () => {
+  const r = analyze('Online ordering, delivery within 5 km', { role:'client_owner', domain:'restaurant' });
+  const deliveryMissing = r.items.find(i=>/delivery area/i.test(i.label) && i.status==='Missing');
+  const deliveryQ = (r.questions||[]).some(q=>/which area do you deliver to/i.test(q.text));
+  const deliveryCheck = (r.profile.checklist||[]).find(c=>/delivery area/i.test(c.label));
+  assert(!deliveryMissing, 'delivery area should not be Missing when area stated');
+  assert(!deliveryQ, 'delivery question should not be shown when area stated');
+  assert(deliveryCheck && deliveryCheck.present===true, 'delivery checklist should be present/confirmed');
+});
+
 console.log(`
 ${pass}/${total} tests passed`);
 process.exit(pass===total ? 0 : 1);
