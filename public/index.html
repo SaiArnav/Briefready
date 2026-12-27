@@ -35,6 +35,9 @@
       <button class="nav-link" id="navMyBriefs" type="button">My briefs</button>
     </nav>
     <div class="top-actions">
+      <button class="btn ghost theme-toggle" id="btnTheme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">
+        <span class="theme-icon" aria-hidden="true">☾</span>
+      </button>
       <button class="btn primary nav-new" id="btnNew">+ New brief</button>
       <div class="user-chip" id="userChip" title="Your profile" role="button" tabindex="0" aria-label="Open your profile">
         <span class="user-avatar" id="userAvatar">?</span>
@@ -196,6 +199,23 @@
           </div>
 
           <div class="subcard">
+            <div class="subcard-head"><h3>Client reply (propose changes)</h3><button class="btn tiny secondary" id="btnParseReply" disabled>Parse reply</button></div>
+            <p class="muted small">Paste the client's reply to the questions above. Every proposed change stays Pending until you approve or reject it individually. Nothing changes automatically.</p>
+            <textarea id="replyText" class="input textarea small" placeholder="Paste the client's reply here..." aria-label="Client reply"></textarea>
+            <div id="replyStatus" class="muted small" role="status" aria-live="polite"></div>
+            <div id="replyOriginal"></div>
+            <div id="replyProposals"></div>
+            <div id="replyClarifications"></div>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-head"><h3>Silence detector &amp; reference decoder</h3><button class="btn tiny ghost" id="btnRefreshSilence" disabled>Refresh</button></div>
+            <p class="muted small">Important unanswered questions waiting 3 calendar days or more are flagged using recorded timestamps only. Vague references stay Unclear until clarified.</p>
+            <div id="silenceStatus" class="muted small" role="status" aria-live="polite"></div>
+            <div id="silenceResult"></div>
+          </div>
+
+          <div class="subcard">
             <div class="subcard-head"><h3>Quote readiness gate</h3><button class="btn tiny secondary" id="btnRunGate" disabled>Check gate</button></div>
             <p class="muted small">Blocks pricing until safe. Deterministic rules (R1 budget, R2 deadline, R3 priced deliverables). Enter prices for confirmed deliverables below.</p>
             <div id="gatePrices" class="gate-prices"></div>
@@ -214,6 +234,54 @@
               <button class="btn ghost" id="btnExportPdf" disabled>Export PDF</button>
               <button class="btn ghost" id="btnExportDocx" disabled>Export DOCX</button>
               <button class="btn ghost" id="btnExportSnapshot" disabled>Download snapshot JSON</button>
+            </div>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-head"><h3>Dependency map &amp; what-if simulator</h3><button class="btn tiny secondary" id="btnSaveDepends" disabled>Save map</button></div>
+            <p class="muted small">Enter tasks, recorded dependencies and blockers explicitly. Nothing is inferred from brief text. Simulations are read-only and never change the actual deadline, approved brief, or Baseline Snapshot.</p>
+            <div id="depBaseline" class="dep-baseline muted small"></div>
+            <details class="dep-editor" id="depEditor">
+              <summary>Edit dependency map</summary>
+              <div class="dep-form">
+                <div class="dep-form-head">Add task</div>
+                <div class="dep-grid">
+                  <label>Task label <input id="depTaskLabel" class="input small" type="text" placeholder="e.g. Finalise website design"></label>
+                  <label>Status <select id="depTaskStatus" class="input small"><option value="">Not specified</option><option value="pending">Pending</option><option value="blocked">Blocked</option><option value="completed">Completed</option></select></label>
+                  <label>Owner (only if stated) <input id="depTaskOwner" class="input small" type="text" placeholder="Optional"></label>
+                  <label>Effort hours (optional) <input id="depTaskHours" class="input small" type="number" min="0" step="any" placeholder="Unavailable"></label>
+                  <label>Cost (optional) <input id="depTaskCost" class="input small" type="number" min="0" step="any" placeholder="Unavailable"></label>
+                  <label class="dep-check"><input id="depTaskDeadlineLinked" type="checkbox"> Linked to project deadline</label>
+                </div>
+                <div class="btn-row"><button class="btn tiny secondary" id="btnAddDepTask" type="button">Add task</button><span id="depFormStatus" class="muted small" role="status"></span></div>
+                <div class="dep-form-head">Add dependency</div>
+                <div class="dep-grid">
+                  <label>Task (depends on&hellip;) <select id="depOnTask" class="input small"></select></label>
+                  <label>Prerequisite type <select id="depType" class="input small"><option value="task">Recorded task</option><option value="external">External prerequisite (not a task)</option></select></label>
+                  <label id="depPrereqTaskWrap">Prerequisite task <select id="depPrereqTask" class="input small"></select></label>
+                  <label id="depExternalWrap" class="hidden">External prerequisite label <input id="depExternalLabel" class="input small" type="text" placeholder="e.g. API readiness"></label>
+                  <label id="depExternalStatusWrap" class="hidden">External prerequisite status <select id="depExternalStatus" class="input small"><option value="">Not specified</option><option value="pending">Pending</option><option value="blocked">Blocked</option><option value="completed">Completed</option></select></label>
+                </div>
+                <div class="btn-row"><button class="btn tiny secondary" id="btnAddDepEdge" type="button">Add dependency</button></div>
+                <div class="dep-form-head">Add blocker</div>
+                <div class="dep-grid">
+                  <label>Target task <select id="depBlockerTarget" class="input small"></select></label>
+                  <label>Reason <input id="depBlockerReason" class="input small" type="text" placeholder="Why progress is prevented"></label>
+                  <label>Owner (only if stated) <input id="depBlockerOwner" class="input small" type="text" placeholder="Optional"></label>
+                  <label>Status <select id="depBlockerStatus" class="input small"><option value="active">Active</option><option value="resolved">Resolved</option></select></label>
+                </div>
+                <div class="btn-row"><button class="btn tiny secondary" id="btnAddDepBlocker" type="button">Add blocker</button></div>
+                <div id="depRows"></div>
+              </div>
+            </details>
+            <div class="dep-sim">
+              <label class="field-label" for="depWhatIfDate">Simulated proposed deadline</label>
+              <div class="btn-row">
+                <input id="depWhatIfDate" class="input small" type="date" aria-label="Proposed deadline for simulation">
+                <button class="btn tiny secondary" id="btnSimulate" disabled>Simulate</button>
+                <button class="btn tiny ghost" id="btnClearSim" disabled>Clear simulation</button>
+              </div>
+              <div id="depSimResult" aria-live="polite"></div>
             </div>
           </div>
 

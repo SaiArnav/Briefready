@@ -63,7 +63,7 @@ function detectContradictions(items, sourceText){
     const pa=(a.reason||'').match(/\(Project (\d+)\)/), pb=(b.reason||'').match(/\(Project (\d+)\)/);
     if(pa && pb && pa[1]!==pb[1]) return;
     // Range/approximate budgets are Unclear already, not a contradiction
-    if(type==='budget' && /range|approximation|hedged|approximate/i.test((a.reason||'')+(b.reason||''))) return;
+    if(type==='budget' && /range|approximation|hedged|approximate|cap|maximum|up to/i.test((a.reason||'')+(b.reason||''))) return;
     const qa = quoteFor(a, sourceText);
     const qb = quoteFor(b, sourceText);
     // code re-check: both quotes must be verified/found in source

@@ -4,6 +4,7 @@ const { verifyItem } = require('./evidence');
 const { extractAndClassify } = require('./extract');
 const { detectContradictions } = require('./contradictions');
 const { buildQuestions } = require('./questions');
+const { detectVagueReferences, mergeReferenceQuestions, downgradeVagueReferenceItems } = require('./silence');
 
 function safeRequire(p){ try { return require(p); } catch(e){ return null; } }
 const gateMod = safeRequire('./gate');
@@ -72,6 +73,9 @@ function analyze(sourceText, meta={}){
     return it;
   });
 
+  const referenceFlags = detectVagueReferences(source);
+  downgradeVagueReferenceItems(items, source);
+
   // B1 contradictions
   let contradictions = []; let itemUpdates = {};
   try {
@@ -133,6 +137,10 @@ function analyze(sourceText, meta={}){
     }
   } catch(e) { /* keep base questions */ }
 
+  const nowIso = new Date().toISOString();
+  mergeReferenceQuestions(qres, referenceFlags, nowIso);
+  qres.message = buildProfileMessage(qres.questions || []);
+
   // B3
   let gate = null;
   try { gate = quoteGateFn(items, { prices:{}, contradictions }); } catch(e){ gate = {status:'Blocked', failed:[{rule:'error',reason:String(e.message||e)}], passed:[], checks:[]}; }
@@ -142,7 +150,7 @@ function analyze(sourceText, meta={}){
   try { doneCriteria = doneFn(items) || []; } catch(e){ doneCriteria=[]; }
 
   const summary = { total: items.length, confirmed: items.filter(i=>i.status==='Confirmed').length, unclear: items.filter(i=>i.status==='Unclear').length, missing: items.filter(i=>i.status==='Missing').length, contradictions: contradictions.length, vague: vagueFlags.length };
-  return { ok:true, meta:{...meta, role: profile.role, domain: profile.domain, analyzedAt:new Date().toISOString(), engine:'Rule-based deterministic engine (no external AI API). Evidence verified by code.'}, source, items, vagueFlags, contradictions, questions:qres.questions||[], message:qres.message||'', gate, doneCriteria, summary, profile: profileOut };
+  return { ok:true, meta:{...meta, role: profile.role, domain: profile.domain, analyzedAt:nowIso, engine:'Rule-based deterministic engine (no external AI API). Evidence verified by code.'}, source, items, vagueFlags, referenceFlags, contradictions, questions:qres.questions||[], message:qres.message||'', gate, doneCriteria, summary, profile: profileOut };
 }
 
 function buildProfileMessage(questions){

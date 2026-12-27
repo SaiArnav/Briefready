@@ -61,11 +61,41 @@ function hasNegationNear(text, matchIndex, matchLen=0){
   const before = text.slice(start, matchIndex).toLowerCase();
   const after = text.slice(matchIndex + matchLen, end).toLowerCase();
   const negRe = n => new RegExp(`(^|[^a-z0-9_])${escRe(n)}(?=[^a-z0-9_]|$)`,'i');
-  if(NEGATIONS.some(n => negRe(n).test(before))) return true;
+  const negs = [];
+  for(const n of NEGATIONS){
+    const re = new RegExp(`(^|[^a-z0-9_])${escRe(n)}(?=[^a-z0-9_]|$)`,'ig');
+    let nm; while((nm = re.exec(before))) negs.push({ index:nm.index, end:nm.index + nm[0].length });
+  }
+  if(negs.length){
+    const last = negs.sort((a,b)=>b.index-a.index)[0];
+    const afterLast = before.slice(last.end);
+    const andRe = /\band\b/g; let am, lastAnd = -1;
+    while((am = andRe.exec(afterLast))) lastAnd = am.index;
+    if(lastAnd === -1) return true;
+    const segment = afterLast.slice(lastAnd);
+    const freshNeg = NEGATIONS.some(n => negRe(n).test(segment));
+    const positiveCue = /\b(need|want|build|include|add|require|please|must|yes|also|create|make|design)\b/i.test(segment);
+    if(!positiveCue || freshNeg) return true;
+  }
   // negation after the feature within same clause: "payment not needed", "login not required"
-  if(/^\s*(is\s+|are\s+)?(not|never|no longer)\b/.test(after)) return true;
-  if(/^\s*(not needed|not required|not wanted)\b/.test(after)) return true;
+  if(/^\s*(is\s+|are\s+|was\s+|were\s+|has\s+been\s+|have\s+been\s+)?(not|never|no longer|isn't|aren't|doesn't|don't|won't|can't)\b/.test(after)) return true;
+  if(/^\s*(not needed|not required|not wanted|not included|not in scope)\b/.test(after)) return true;
   return false;
+}
+function isExistingAssetMention(text, idx, len){
+  if(hasNegationNear(text, idx, len)) return false;
+  const s = Math.max(0, idx - 80);
+  let start = s;
+  for(let i=idx-1;i>=s;i--){ if(/[.!?;\n]/.test(text[i])) { start = i+1; break; } }
+  let end = Math.min(text.length, idx + len + 80);
+  for(let i=idx+len;i<end;i++){ if(/[.!?;\n]/.test(text[i])) { end = i; break; } }
+  const before = text.slice(start, idx).toLowerCase();
+  const after = text.slice(idx + len, end).toLowerCase();
+  const afterNoun = after.split(/[,;]|\band\b/i)[0].slice(0, 30);
+  if(/\b(will provide|can provide|need|want|create|design|make a new|build a new|new)\b/.test(afterNoun)) return false;
+  const cueBefore = /\b(already have|we have|i have|have (?:a|an|our|the)|existing|current|already (?:ready|provided|supplied|attached|done)|provided|supplied|attached)\b/i.test(before);
+  const cueAfter = /\b(is|are)?\s*(already\s+)?(ready|provided|supplied|attached|final|done|existing)\b/i.test(afterNoun);
+  return (cueBefore && wordsBetween(before.slice(-45)) <= 8) || (cueAfter && wordsBetween(afterNoun) <= 6);
 }
 
 function wordsBetween(text){
@@ -196,7 +226,7 @@ function detectDeliverable(text){
     if((f.key==='website'||f.key==='web site'||f.key==='site') && picked.some(p=>['website','web site','site','ecommerce','e-commerce'].includes(p.key))) continue;
     picked.push(f);
   }
-  return picked.map(p => ({ type:p.val, quote: exactQuote(text,p.idx,p.len), idx:p.idx, hedged: isHedgedNear(text,p.idx,p.len,5), negated: hasNegationNear(text,p.idx,p.len) }));
+  return picked.map(p => ({ type:p.val, quote: exactQuote(text,p.idx,p.len), idx:p.idx, hedged: isHedgedNear(text,p.idx,p.len,5), negated: hasNegationNear(text,p.idx,p.len), existingAsset: isExistingAssetMention(text,p.idx,p.len) }));
 }
 
 function detectPages(text){
@@ -206,7 +236,12 @@ function detectPages(text){
   while((m=re.exec(text))){
     const quote = exactQuote(text, m.index, m[0].length);
     // Hedge only if in same clause within 5 words of the number/pages phrase (never across sentence boundary).
+<<<<<<< Updated upstream
     const hedged = isHedgedNear(text, m.index, m[0].length, 5) || !!m[2];
+=======
+    if(hasNegationNear(text, m.index, m[0].length)) continue;
+    const hedged = isHedgedNear(text, m.index, m[0].length, 5);
+>>>>>>> Stashed changes
     results.push({ value: (m[2] ? m[1]+' or '+m[2] : m[1]) + ' ' + ( /screen/i.test(m[0]) ? (parseInt(m[1],10)===1?'screen':'screens') : (parseInt(m[1],10)===1?'page':'pages') ), quote, idx:m.index, hedged });
   }
   const KNOWN_PAGES = new Set(['home','about','menu','gallery','contact','services','pricing','blog','faq','testimonials','team','products','booking','appointments','courses','properties','plans']);
@@ -345,8 +380,27 @@ function detectFeatures(text){
   }
   return out;
 }
+function clauseText(text, idx, len=0){
+  let s = idx;
+  while(s>0 && !/[.!?;\n]/.test(text[s-1])) s--;
+  let e = idx + len;
+  while(e<text.length && !/[.!?;\n]/.test(text[e])) e++;
+  return { start:s, end:e, text:text.slice(s,e) };
+}
+function budgetQualifier(text, idx, len){
+  const cl = clauseText(text, idx, len);
+  const rel = idx - cl.start;
+  const re = /\b(around|about|approximately|approx|roughly|~|nearly|maybe|probably|perhaps|estimate|ballpark|maximum|max|up to|not more than|no more than|at most|cap)\b/gi;
+  let m, best = null;
+  while((m = re.exec(cl.text))){
+    if(m.index > rel + len + 16) continue;
+    if(!best || m.index < best.index) best = { kind:/\b(maximum|max|up to|not more than|no more than|at most|cap)\b/i.test(m[0]) ? 'cap' : 'approx', index:cl.start + m.index, word:m[0] };
+  }
+  return best;
+}
 function detectBudget(text){
   const out=[];
+<<<<<<< Updated upstream
   // Ranges first: 20-25k, 1.5-2 lakh (uncertain by definition)
   const rangeRe=/\b(\d+(?:\.\d+)?)\s*[-\u2013]\s*(\d+(?:\.\d+)?)\s*(k|lakh|lakhs|crore)?\b/ig;
   let rm; while((rm=rangeRe.exec(text))){
@@ -354,6 +408,22 @@ function detectBudget(text){
     if(!/budget|rs|inr|₹|lakh|pay|spend|cost|price|charge|\bk\b/i.test(ctx)) continue;
     if(/^\s*(weeks?|days?|months?|pages?|screens?)\b/i.test(text.slice(rm.index+rm[0].length, rm.index+rm[0].length+12))) continue;
     out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:'uncertain'});
+=======
+  const NUM = '\\d{1,3}(?:,\\d{3})*(?:\\.\\d+)?|\\d+(?:\\.\\d+)?';
+  // Ranges first: 20-25k, 1.5-2 lakh, 50,000-60,000, between 50,000 and 60,000 (uncertain by definition)
+  const rangeRe=new RegExp(`\\b(?:between\\s+)?(${NUM})\\s*(?:[-–—]|to)\\s*(${NUM})\\s*(k|lakh|lakhs|crore)?\\b`,'ig');
+  const betweenRe=new RegExp(`\\bbetween\\s+(${NUM})\\s+and\\s+(${NUM})\\s*(k|lakh|lakhs|crore)?\\b`,'ig');
+  let rm;
+  for(const re of [rangeRe, betweenRe]){
+    while((rm=re.exec(text))){
+      const ctx=text.slice(Math.max(0,rm.index-50), rm.index+rm[0].length+25);
+      if(!/budget|rs|inr|₹|lakh|\bk\b|\$|usd|eur|gbp/i.test(ctx)) continue;
+      const q = budgetQualifier(text, rm.index, rm[0].length);
+      let val = rm[0].trim(), idx = rm.index;
+      if(q && q.index < idx){ val = text.slice(q.index, idx + val.length).trim(); idx = q.index; }
+      out.push({value:val, quote:exactQuote(text,idx,val.length), idx, kind:'uncertain'});
+    }
+>>>>>>> Stashed changes
   }
   // Indian units: 1.5 lakh, 2 crore (with budget context or currency-ish context)
   const lakhRe=/(?<![\d.])(\d+(?:\.\d+)?)\s*(lakh|lakhs|crore|crores)\b/ig;
@@ -380,10 +450,14 @@ function detectBudget(text){
         raw = raw.slice(1);
       }
       const val = raw.trim();
-      const quote = exactQuote(text, idx, val.length);
-      out.push({value:val, quote, idx, kind:'amount'});
+      const q = budgetQualifier(text, idx, val.length);
+      let finalVal = val, finalIdx = idx;
+      if(q && q.index < idx){ finalVal = text.slice(q.index, idx + val.length).trim(); finalIdx = q.index; }
+      const quote = exactQuote(text, finalIdx, finalVal.length);
+      out.push({value:finalVal, quote, idx:finalIdx, kind:q?'uncertain':'amount'});
     }
   }
+<<<<<<< Updated upstream
   // word-number budgets: "around forty thousand", "fifty thousand rupees"
   const wordNumRe=/\b(?:budget|spend|pay|cost|price)?\s*(around|approx\w*|roughly|maybe|up to)?\s*(ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one|two|three|four|five)\s+(thousand|lakh|lakhs)\b/ig;
   while((rm=wordNumRe.exec(text))){
@@ -391,6 +465,17 @@ function detectBudget(text){
     if(!/budget|spend|pay|cost|price|rupees|rs|₹/i.test(ctx)) continue;
     if(out.some(o=>Math.abs(o.idx-rm.index)<12)) continue;
     out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:rm[1]?'uncertain':'amount'});
+=======
+  const commaRe = /(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?\b/g;
+  let cm;
+  while((cm = commaRe.exec(text))){
+    const cl = clauseText(text, cm.index, cm[0].length).text;
+    if(!/budget|rs|inr|₹|\$|usd|eur|gbp/i.test(cl)) continue;
+    const q = budgetQualifier(text, cm.index, cm[0].length);
+    let val = cm[0].trim(), idx = cm.index;
+    if(q && q.index < idx){ val = text.slice(q.index, idx + val.length).trim(); idx = q.index; }
+    out.push({value:val, quote:exactQuote(text, idx, val.length), idx, kind:q?'uncertain':'amount'});
+>>>>>>> Stashed changes
   }
   // vague/missing budget mentions
   const missingRe = /\b(budget\s*(?:is|:)?\s*(?:flexible|open|not sure|tbd|to be decided|unknown|depends|negotiable|not fixed|n\/a)|flexible budget|no fixed budget|budget not decided)\b/ig;
@@ -416,7 +501,12 @@ function detectBudget(text){
   const filtered=[];
   out.sort((a,b)=> (a.kind==='uncertain'?0:a.kind==='amount'?1:2)-(b.kind==='uncertain'?0:b.kind==='amount'?1:2) || (/lakh|crore/i.test(b.value)?1:0)-(/lakh|crore/i.test(a.value)?1:0) || b.value.length-a.value.length || a.idx-b.idx);
   for(const o of out){
+<<<<<<< Updated upstream
     if(filtered.some(f=> o.idx < f.idx + f.value.length + 12 && f.idx < o.idx + o.value.length + 12)) continue;
+=======
+    const oEnd = o.idx + o.value.length;
+    if(filtered.some(f => o.idx < f.idx + f.value.length && f.idx < oEnd)) continue;
+>>>>>>> Stashed changes
     filtered.push(o);
   }
   return filtered;
@@ -442,7 +532,14 @@ function detectDeadline(text){
     {re:/\b(tomorrow|day after tomorrow)\b/ig, kind:'vague'},
     {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
     {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
+<<<<<<< Updated upstream
     {re:/\b(?:by|before)\s+(?:the\s+)?(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/ig, kind:'vague'}
+=======
+    {re:/\b(?:by|before)\s+(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi|lohri|baisakhi|rakhi|janmashtami|karwa chauth)\b/ig, kind:'vague'},
+    {re:/\b(?:by|before|pehle|pahle|se pehle|ke pehle)\s+(?:makar\s+)?sankranti\b|\b(?:makar\s+)?sankranti\s+(?:tak|till|until|by|pehle|pahle)\b/ig, kind:'vague'},
+    {re:/\b(?:agle|agla)\s+(?:month|mahina|mahine|week|hafte|year|saal)\b|\bthis\s+(?:mahina|mahine|hafte)\b/ig, kind:'vague'},
+    {re:/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(?:tak|till|until|by|pehle|pahle)\b|\b(?:tak|till|until|pehle|pahle)\s+(?:end of\s+)?(?:this\s+|agle\s+|agla\s+)?(?:month|mahina|mahine)\b/ig, kind:'vague'}
+>>>>>>> Stashed changes
   ];
   for(const p of patterns){
     const re=new RegExp(p.re.source,p.re.flags);
@@ -624,7 +721,11 @@ function deadlineUncertainty(value){
   if(/\b\d{1,2}\s*[-\u2013]\s*\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v)) return 'Deadline given as a date range — confirm the exact date.';
   if(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[- ]first|thirtieth|thirty[- ]first)\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v) && !/\d{4}/.test(v)) return 'Word-form date without a year — confirm the exact calendar date.';
   if(/\b(maybe|perhaps|probably|approx|around|roughly|tentative|or)\b/i.test(v) && !/^\s*(deadline|due)\s*(is|:)?\s*\d/i.test(v)) return 'Deadline wording is uncertain (maybe/around/or) — exact date needed.';
+<<<<<<< Updated upstream
   const fest=v.match(/\b(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi)\b/i);
+=======
+  const fest=v.match(/\b(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi|makar\s+sankranti|sankranti|lohri|baisakhi|rakhi|janmashtami|karwa chauth)\b/i);
+>>>>>>> Stashed changes
   if(fest) return `Festival deadline "${fest[0]}" needs an exact calendar date.`;
   const num=v.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/);
   if(num){
@@ -649,6 +750,12 @@ function deadlineUncertainty(value){
     return 'Only a weekday is given — exact deadline date needed.';
   if(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(end|start|beginning)\b/i.test(v))
     return 'Month-end/start wording is not an exact date.';
+  if(/\b(agle|agla)\s+(month|mahina|mahine|week|hafte|year|saal)\b/i.test(v))
+    return 'Relative timing ("next month/week") is not an exact calendar date — please give a specific date (YYYY-MM-DD).';
+  if(/\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(tak|till|until|by|pehle|pahle)\b/i.test(v))
+    return 'Month with relative wording ("tak"/"by") is not an exact calendar date — please give a specific date (YYYY-MM-DD).';
+  if(/\b(tak|till|until|pehle|pahle)\b/i.test(v))
+    return 'Relative deadline wording is not an exact calendar date — please give a specific date (YYYY-MM-DD).';
   return null;
 }
 function detectApproval(text){
@@ -694,6 +801,14 @@ function extractAndClassify(sourceText){
       pushUnique(items, makeItem({
         category:'constraint', label:d.type, value:`Excluded: ${d.type}`,
         status:'Confirmed', reason:`Explicitly excluded/corrected away ("${d.quote}").`,
+        quote: d.quote, sourceText:text, idx:d.idx
+      }));
+      continue;
+    }
+    if(d.existingAsset){
+      pushUnique(items, makeItem({
+        category:'existing_asset', label:`Existing asset: ${d.type}`, value:`Already have: ${d.type}`,
+        status:'Confirmed', reason:`Client states the ${d.type.toLowerCase()} already exists; not a new deliverable to create ("${d.quote}").`,
         quote: d.quote, sourceText:text, idx:d.idx
       }));
       continue;
@@ -793,9 +908,14 @@ function extractAndClassify(sourceText){
           reason:'Budget amount is hedged/approximate (maybe/around/approx) — confirm exact budget.'+projNote, quote:b.quote, sourceText:text, idx:b.idx
         }));
       } else if(b.kind==='uncertain'){
+        const cap = /\b(maximum|max|up to|not more than|no more than|at most|cap)\b/i.test(b.value + ' ' + b.quote);
+        const range = /\b(\d[\d,]*)\s*(?:-|–|—|to)\s*(\d[\d,]*)|\bbetween\b/i.test(b.value);
+        const reason = cap
+          ? 'Budget is a maximum/cap, not an exact confirmed amount — confirm exact budget (range/approximation/cap).'+projNote
+          : (range ? 'Budget given as a range/approximation — confirm exact budget.'+projNote : 'Budget is approximate (around/about) — not an exact confirmed amount; confirm exact budget (approximation).'+projNote);
         pushUnique(items, makeItem({
           category:'budget', label:'Budget', value:b.value, status:'Unclear',
-          reason:'Budget given as a range/approximation — confirm exact budget.'+projNote, quote:b.quote, sourceText:text, idx:b.idx
+          reason, quote:b.quote, sourceText:text, idx:b.idx
         }));
       } else if(b.kind==='amount' && /^[^0-9]*0(\.0+)?\s*$/.test(b.value.replace(/budget|is|rs\.?|inr|₹|\$/gi,''))){
         pushUnique(items, makeItem({ category:'budget', label:'Budget', value:b.value, status:'Unclear', reason:'Budget stated as zero — confirm whether this is a free/pro-bono project or a real budget exists.'+projNote, quote:b.quote, sourceText:text, idx:b.idx }));

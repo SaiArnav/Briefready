@@ -1,6 +1,37 @@
 (() => {
   const $ = (id) => document.getElementById(id);
+  const THEME_KEY = 'briefready_theme';
+  function applyTheme(theme) {
+    const t = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+    const btn = $('btnTheme');
+    if (btn) {
+      const icon = btn.querySelector('.theme-icon');
+      const dark = t === 'dark';
+      if (icon) icon.textContent = dark ? '☀' : '☾';
+      btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+      btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+      btn.setAttribute('aria-pressed', String(dark));
+    }
+  }
+  function initTheme() {
+    let saved = 'light';
+    try { saved = localStorage.getItem(THEME_KEY) || 'light'; } catch {}
+    applyTheme(saved);
+    const btn = $('btnTheme');
+    if (btn) btn.addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem(THEME_KEY, next); } catch {}
+      applyTheme(next);
+    });
+  }
+  initTheme();
   const state = { briefId: null, brief: null, result: null, selectedItemId: null, snapshotLoaded: null, activeTab: 'all', role:'general', domain:'general' };
+  const emptyDepMap = () => ({ version:1, updatedAt:null, tasks:[], dependencies:[], blockers:[], warnings:[] });
+  let depMap = emptyDepMap();
+  let depLoadedFor = null;
+  let silenceReport = null;
+  let silenceLoadedFor = null;
   /* ---------- Profile accounts ---------- */
   const authState = { token: localStorage.getItem('briefready_token') || '', user: null, mode: 'login', role: 'freelancer', profileRole: 'freelancer' };
   async function apiFetch(url, options = {}) {
@@ -472,8 +503,12 @@
     renderVague(r);
     renderQuestions(r);
     renderGate(r);
+    renderReply(r);
+    renderDependencyMap();
+    renderSilence();
     renderSource(r);
     renderGiveUs(r.profile && Array.isArray(r.profile.giveUs) ? r.profile.giveUs : localGiveUs());
+    $('btnParseReply').disabled = !state.briefId;
     $('btnRunGate').disabled = false;
     $('btnApprove').disabled = false;
     $('btnCopyMsg').disabled = !(r.message);
@@ -507,7 +542,9 @@
     if (!items.length) { list.innerHTML = '<div class="muted small" style="padding:10px 0">No items in this view.</div>'; return; }
     list.innerHTML = items.map(it => {
       const ev = it.evidence || {};
-      const evText = ev.verified ? `Evidence: "${escapeHtml(ev.quote)}" (${escapeHtml(ev.match)}, ${Number(ev.start)||0}-${Number(ev.end)||0})` : (it.status==='Missing' ? 'No source value to verify (missing).' : `Evidence unverified: ${escapeHtml(ev.reason||'not found')}`);
+      const evText = ev.verified ? (ev.source === 'reply'
+        ? `Evidence from client reply: "${escapeHtml(ev.quote)}" (verified)`
+        : `Evidence: "${escapeHtml(ev.quote)}" (${escapeHtml(ev.match)}, ${Number(ev.start)||0}-${Number(ev.end)||0})`) : (it.status==='Missing' ? 'No source value to verify (missing).' : `Evidence unverified: ${escapeHtml(ev.reason||'not found')}`);
       return `<div class="item-card ${state.selectedItemId===it.id?'selected':''}" data-id="${escapeHtml(it.id)}">
         <div class="item-top">
           <div>
@@ -615,6 +652,89 @@
       </div>`).join('');
   }
 
+  function renderReply(r){
+    const replies = r.replies || [];
+    const proposals = r.proposals || [];
+    const clarifications = r.replyClarifications || [];
+    const last = replies.length ? replies[replies.length-1] : null;
+    $('replyOriginal').innerHTML = last
+      ? `<details class="message-details"><summary>Original client reply (preserved verbatim)</summary><div class="reply-raw">${escapeHtml(last.rawText)}</div></details>`
+      : '';
+    if (!proposals.length) {
+      $('replyProposals').innerHTML = '';
+    } else {
+      $('replyProposals').innerHTML = `<div class="proposals-head">Proposed changes (${proposals.filter(p=>p.status==='pending').length} pending)</div>` + proposals.map(p => {
+        const badge = p.status === 'pending' ? '<span class="badge Unclear">Pending</span>' :
+          (p.status === 'approved' ? '<span class="badge Confirmed">Approved</span>' : '<span class="badge Missing">Rejected</span>');
+        const warnings = (p.warnings||[]).length ? `<div class="muted small">Note: ${escapeHtml(p.warnings.join('; '))}</div>` : '';
+        const actions = p.status === 'pending'
+          ? `<div class="btn-row"><button class="btn tiny secondary" data-decision="approve" data-pid="${escapeHtml(p.id)}">Approve</button><button class="btn tiny ghost" data-decision="reject" data-pid="${escapeHtml(p.id)}">Reject</button></div>`
+          : '';
+        return `<div class="proposal-card ${p.status}">
+          <div class="proposal-top"><strong>${escapeHtml(p.topicLabel || p.topic)}</strong>${badge}</div>
+          <div class="proposal-diff">
+            <div class="diff-col"><span class="muted small">Previous value</span><div>${escapeHtml(p.previousValue ?? 'To Be Confirmed')}</div></div>
+            <div class="diff-col"><span class="muted small">Proposed new value</span><div><strong>${escapeHtml(p.proposedValue)}</strong></div></div>
+          </div>
+          <div class="q">Exact supporting sentence: "${escapeHtml(p.supportingSentence)}"</div>
+          ${warnings}
+          ${actions}
+        </div>`;
+      }).join('');
+      $('replyProposals').querySelectorAll('[data-decision]').forEach(btn => btn.addEventListener('click', () => decideReplyProposal(btn.dataset.pid, btn.dataset.decision, btn)));
+    }
+    if (!clarifications.length) {
+      $('replyClarifications').innerHTML = '';
+    } else {
+      $('replyClarifications').innerHTML = `<div class="proposals-head">Clarification needed (no changes applied)</div>` + clarifications.map(c => `
+        <div class="proposal-card clarification">
+          <div class="proposal-top"><strong>${escapeHtml(c.topicLabel || c.type)}</strong><span class="badge Unclear">Clarify</span></div>
+          <div>${escapeHtml(c.message || c.reason || '')}</div>
+          <div class="q">Reply sentence: "${escapeHtml(c.supportingSentence || '')}"</div>
+        </div>`).join('');
+    }
+  }
+
+  async function decideReplyProposal(pid, decision, btn){
+    if (!state.briefId) return;
+    document.querySelectorAll('#replyProposals [data-decision]').forEach(b => b.disabled = true);
+    try {
+      const r = await apiFetch(`/api/brief/${state.briefId}/reply/${encodeURIComponent(pid)}/decision`, {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({decision, expectedStatus:'pending'})
+      });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'Could not apply decision');
+      state.result = data.brief; state.brief = data.brief;
+      $('replyStatus').textContent = decision === 'approve' ? 'Approved change applied to the brief.' : 'Proposed change rejected; brief unchanged.';
+      renderAll();
+    } catch(e){
+      $('replyStatus').textContent = friendlyError(e, 'Something went wrong. Please try again.');
+      renderReply(state.result);
+    }
+  }
+
+  $('btnParseReply').addEventListener('click', async () => {
+    if (!state.briefId) return;
+    const text = $('replyText').value.trim();
+    if (!text) { $('replyStatus').textContent = 'Paste the client reply first.'; return; }
+    const btn = $('btnParseReply');
+    btn.disabled = true;
+    $('replyStatus').textContent = 'Parsing reply...';
+    try {
+      const r = await apiFetch(`/api/brief/${state.briefId}/reply`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text})});
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'Could not parse the reply');
+      state.result = data.brief; state.brief = data.brief;
+      const n = (data.proposals||[]).length;
+      const cl = (data.clarifications||[]).length;
+      $('replyStatus').textContent = data.duplicate
+        ? 'This reply was already parsed. Showing its existing proposals; no duplicates created.'
+        : `Found ${n} proposed change${n===1?'':'s'} (all Pending)${cl ? ` and ${cl} clarification${cl===1?'':'s'}` : ''}. No brief values changed automatically.`;
+      renderAll();
+    } catch(e){ $('replyStatus').textContent = friendlyError(e, 'Something went wrong. Please try again.'); }
+    finally { btn.disabled = !state.briefId; }
+  });
+
   function renderGate(r){
     const items = (r.items||[]).filter(i=> (i.category==='deliverable'||i.category==='feature'||i.category==='pages') && i.status==='Confirmed');
     const prices = (state.brief && state.brief.prices) || {};
@@ -660,7 +780,7 @@
     if (!state.briefId) return;
     // Approval floor (mirrors server): nothing confirmed -> warn, do not approve.
     const _items = (state.result && state.result.items) || [];
-    const _confirmed = _items.filter(i => i.status === 'Confirmed' && !/^Excluded:/i.test(String(i.value||'')));
+    const _confirmed = _items.filter(i => i.status === 'Confirmed' && i.category !== 'existing_asset' && !/^Excluded:/i.test(String(i.value||'')));
     if (!_confirmed.some(i => i.category === 'deliverable') && _confirmed.length < 2) {
       $('approveStatus').textContent = 'Cannot approve yet: nothing is confirmed. Confirm at least the deliverable from the client request first.';
       return;
@@ -774,7 +894,7 @@
     let ranges = [];
     for (const it of (r.items||[])) {
       const ev = it.evidence||{};
-      if (ev.verified && typeof ev.start==='number' && ev.end>ev.start) {
+      if (ev.verified && ev.source !== 'reply' && typeof ev.start==='number' && ev.end>ev.start) {
         ranges.push({start:ev.start, end:ev.end, status:it.status, id:it.id});
       }
     }
@@ -783,6 +903,10 @@
     if (highlightId) {
       const it = (r.items||[]).find(x=>x.id===highlightId);
       const ev = it && it.evidence;
+      if (ev && ev.source === 'reply') {
+        $('sourcePreview').innerHTML = '<div class="muted small">This value was confirmed from a client reply. See the exact supporting sentence in the <strong>Client reply</strong> panel above.</div>';
+        return;
+      }
       if (ev && ev.verified && ev.end>ev.start) {
         html = escapeHtml(src.slice(0,ev.start)) + `<mark class="mark-${escapeHtml(it.status)}">` + escapeHtml(src.slice(ev.start,ev.end)) + `</mark>` + escapeHtml(src.slice(ev.end));
         $('sourcePreview').innerHTML = html;
@@ -810,6 +934,244 @@
     out += escapeHtml(src.slice(pos));
     $('sourcePreview').innerHTML = out;
   }
+
+  function depRnd(prefix){ return prefix + '_' + Math.random().toString(36).slice(2,9); }
+  function depOptValue(v){ return escapeHtml(v ?? 'Not specified'); }
+  function fillDepSelect(el, opts, placeholder){
+    if (!el) return;
+    const prev = el.value;
+    el.innerHTML = placeholder + opts.map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');
+    if (prev && Array.from(el.options).some(o => o.value === prev)) el.value = prev;
+  }
+  async function loadDependencyMap(){
+    if (!state.briefId) { depMap = emptyDepMap(); depLoadedFor = null; renderDependencyMap(); return; }
+    depLoadedFor = state.briefId;
+    depMap = emptyDepMap();
+    try {
+      const r = await apiFetch(`/api/brief/${state.briefId}/dependencies`);
+      const data = await r.json();
+      if (data.ok && depLoadedFor === state.briefId) depMap = data.dependencyMap || emptyDepMap();
+    } catch {}
+    if (depLoadedFor === state.briefId) renderDependencyMap();
+  }
+  function renderDependencyMap(){
+    if (state.briefId && depLoadedFor !== state.briefId) { loadDependencyMap(); return; }
+    const brief = state.result || {};
+    const baseline = (brief.items || []).find(i => i.category === 'date' || /deadline|launch|due date/i.test(i.label || ''));
+    const orig = baseline ? `${baseline.label}: ${baseline.value || 'Not specified'} (${baseline.status || 'unknown'})` : 'Not specified';
+    $('depBaseline').innerHTML = `<strong>Recorded project deadline:</strong> ${escapeHtml(orig)} · <strong>Baseline Snapshot:</strong> ${brief.status === 'approved' ? 'Approved — dependency edits and simulations never modify it.' : 'Not approved yet.'}`;
+    $('btnSaveDepends').disabled = !state.briefId;
+    $('btnSimulate').disabled = !state.briefId;
+    $('btnClearSim').disabled = !$('depSimResult').innerHTML;
+    const taskOpts = depMap.tasks.map(t => ({ value:t.id, label:t.label }));
+    const placeholder = '<option value="">Select a task…</option>';
+    fillDepSelect($('depOnTask'), taskOpts, placeholder);
+    fillDepSelect($('depPrereqTask'), taskOpts, placeholder);
+    fillDepSelect($('depBlockerTarget'), taskOpts, placeholder);
+    const type = $('depType').value;
+    $('depPrereqTaskWrap').classList.toggle('hidden', type !== 'task');
+    $('depExternalWrap').classList.toggle('hidden', type !== 'external');
+    $('depExternalStatusWrap').classList.toggle('hidden', type !== 'external');
+    const labelOf = id => (depMap.tasks.find(t => t.id === id) || {}).label || 'Not specified';
+    const sections = [];
+    if (depMap.tasks.length) {
+      sections.push('<div class="dep-form-head">Recorded tasks</div>' + depMap.tasks.map(t => `
+        <div class="dep-row"><div><strong>${escapeHtml(t.label)}</strong><div class="muted small">Status: ${depOptValue(t.declaredStatus)} · Owner: ${depOptValue(t.owner)} · Effort: ${t.effortHours != null ? depOptValue(t.effortHours + ' h') : 'Unavailable'} · Cost: ${t.cost != null ? depOptValue(t.cost) : 'Unavailable'}${t.deadlineLinked ? ' · Deadline-linked' : ''}</div></div><button class="btn tiny ghost" data-dep-remove="task" data-dep-id="${escapeHtml(t.id)}" type="button">Remove</button></div>`).join(''));
+    }
+    if (depMap.dependencies.length) {
+      sections.push('<div class="dep-form-head">Recorded dependencies</div>' + depMap.dependencies.map(d => `
+        <div class="dep-row"><div><strong>${escapeHtml(labelOf(d.dependentId))}</strong> depends on <strong>${escapeHtml(d.dependsOnId ? labelOf(d.dependsOnId) : (d.externalLabel || 'Not specified'))}</strong><div class="muted small">Prerequisite status: ${depOptValue(d.dependsOnId ? 'Recorded task' : (d.externalStatus || 'Not specified'))}</div></div><button class="btn tiny ghost" data-dep-remove="dep" data-dep-id="${escapeHtml(d.id)}" type="button">Remove</button></div>`).join(''));
+    }
+    if (depMap.blockers.length) {
+      sections.push('<div class="dep-form-head">Recorded blockers</div>' + depMap.blockers.map(b => `
+        <div class="dep-row"><div><strong>${escapeHtml(labelOf(b.targetId))}</strong> — ${escapeHtml(b.reason)}<div class="muted small">Owner: ${depOptValue(b.owner)} · Status: ${depOptValue(b.status)}</div></div><button class="btn tiny ghost" data-dep-remove="blocker" data-dep-id="${escapeHtml(b.id)}" type="button">Remove</button></div>`).join(''));
+    }
+    if (!sections.length) sections.push('<div class="muted small">No tasks, dependencies, or blockers recorded yet. Add them explicitly above.</div>');
+    if ((depMap.warnings || []).length) sections.push('<div class="muted small">Validation notes: ' + escapeHtml(depMap.warnings.join('; ')) + '</div>');
+    $('depRows').innerHTML = sections.join('');
+    $('depRows').querySelectorAll('[data-dep-remove]').forEach(btn => btn.addEventListener('click', () => {
+      const kind = btn.dataset.depRemove, id = btn.dataset.depId;
+      if (kind === 'task') {
+        const edgeIds = new Set(depMap.dependencies.filter(d => d.dependentId === id || d.dependsOnId === id).map(d => d.id));
+        depMap.tasks = depMap.tasks.filter(t => t.id !== id);
+        depMap.dependencies = depMap.dependencies.filter(d => !edgeIds.has(d.id));
+        depMap.blockers = depMap.blockers.filter(b => b.targetId !== id && !edgeIds.has(b.targetId));
+      } else if (kind === 'dep') {
+        depMap.dependencies = depMap.dependencies.filter(d => d.id !== id);
+        depMap.blockers = depMap.blockers.filter(b => b.targetId !== id);
+      } else depMap.blockers = depMap.blockers.filter(b => b.id !== id);
+      renderDependencyMap();
+    }));
+  }
+  function renderDepSimulation(sim){
+    const el = $('depSimResult');
+    const parts = [];
+    parts.push(`<div class="dep-banner">${escapeHtml(sim.simulatedBanner)}</div>`);
+    parts.push(`<div class="dep-sim-head"><strong>Original deadline:</strong> ${escapeHtml(sim.originalDeadline.value)} (${escapeHtml(sim.originalDeadline.status)}) · <strong>Proposed deadline:</strong> ${escapeHtml(sim.proposedDeadline)} (${escapeHtml(sim.direction)}) · <strong>Snapshot digest:</strong> ${escapeHtml(sim.snapshotDigest)}</div>`);
+    parts.push(`<div class="muted small">${escapeHtml(sim.scopeNote)}</div>`);
+    parts.push('<div class="proposals-head">Affected tasks &amp; dependency chains</div>');
+    if (!sim.affected.length) parts.push('<div class="muted small">No recorded non-completed tasks with a determinable status.</div>');
+    else parts.push(sim.affected.map(a => `
+      <div class="dep-result-card">
+        <div class="proposal-top"><strong>${escapeHtml(a.label)}</strong><span class="badge Unclear">${escapeHtml(a.status)}</span></div>
+        <div>${escapeHtml(a.explanation)}</div>
+        <div class="q">Declared status: ${escapeHtml(a.declaredStatus)} · Effort/cost: ${escapeHtml(a.effortCostText)}</div>
+        ${a.contributingBlockers.length ? `<div class="q">Contributing blockers: ${a.contributingBlockers.map(b => `${escapeHtml(b.label)} (blocker owner: ${escapeHtml(b.ownerText)})`).join('; ')}</div>` : '<div class="q">Known blocker(s): Not specified.</div>'}
+      </div>`).join(''));
+    if (sim.unknownImpact.length) {
+      parts.push('<div class="proposals-head">Impact not determinable</div>' + sim.unknownImpact.map(u => `<div class="dep-result-card"><strong>${escapeHtml(u.label)}</strong><div class="q">${escapeHtml(u.reason)} · Effort/cost: ${escapeHtml(u.effortCostText)}</div></div>`).join(''));
+    }
+    if (sim.knownNotAffected.length) {
+      parts.push('<div class="proposals-head">Explicitly completed</div>' + sim.knownNotAffected.map(u => `<div class="muted small">${escapeHtml(u.label)} — ${escapeHtml(u.reason)}</div>`).join(''));
+    }
+    parts.push(`<div class="q">Effort/cost availability: ${escapeHtml(sim.effortCostAvailability)}</div>`);
+    const warn = [].concat(sim.dataQuality.warnings || [], sim.dataQuality.inconsistentRecords || []);
+    if (sim.dataQuality.cycles.length) warn.push('Circular dependency recorded; simulated chains are truncated.');
+    if (sim.dataQuality.openDeadlineContradictions) warn.push('Open deadline contradiction(s) exist in the brief; no assumption was made.');
+    if (warn.length) parts.push('<div class="dep-warnings">Data quality notes: ' + escapeHtml(warn.join('; ')) + '</div>');
+    el.innerHTML = parts.join('');
+    $('btnClearSim').disabled = false;
+  }
+
+  $('depType').addEventListener('change', renderDependencyMap);
+  $('btnAddDepTask').addEventListener('click', () => {
+    const label = $('depTaskLabel').value.trim();
+    if (!label) { $('depFormStatus').textContent = 'Enter a task label first.'; return; }
+    const status = $('depTaskStatus').value || null;
+    const hours = $('depTaskHours').value === '' ? null : Number($('depTaskHours').value);
+    const cost = $('depTaskCost').value === '' ? null : Number($('depTaskCost').value);
+    const owner = $('depTaskOwner').value.trim() || null;
+    depMap.tasks.push({ id:depRnd('tsk'), label, kind:'task', declaredStatus:status, statusSource:status?'user':null, dueDate:null, itemId:null, owner, ownerSource:owner?'explicit':null, effortHours:Number.isFinite(hours)&&hours>0?hours:null, cost:Number.isFinite(cost)&&cost>0?cost:null, deadlineLinked:$('depTaskDeadlineLinked').checked });
+    ['depTaskLabel','depTaskOwner','depTaskHours','depTaskCost'].forEach(id => $(id).value = '');
+    $('depTaskStatus').value = ''; $('depTaskDeadlineLinked').checked = false;
+    $('depFormStatus').textContent = 'Task added (not saved yet).';
+    renderDependencyMap();
+  });
+  $('btnAddDepEdge').addEventListener('click', () => {
+    const dependentId = $('depOnTask').value;
+    if (!dependentId) { $('depFormStatus').textContent = 'Select the dependent task first.'; return; }
+    const type = $('depType').value;
+    let dependsOnId = null, externalLabel = null, externalStatus = null;
+    if (type === 'task') {
+      dependsOnId = $('depPrereqTask').value;
+      if (!dependsOnId || dependsOnId === dependentId) { $('depFormStatus').textContent = 'Select a different prerequisite task.'; return; }
+    } else {
+      externalLabel = $('depExternalLabel').value.trim();
+      if (!externalLabel) { $('depFormStatus').textContent = 'Enter an external prerequisite label.'; return; }
+      externalStatus = $('depExternalStatus').value || null;
+    }
+    depMap.dependencies.push({ id:depRnd('dep'), dependentId, dependsOnId, externalLabel, externalStatus, statusSource:externalStatus?'user':null, note:null });
+    $('depExternalLabel').value = ''; $('depExternalStatus').value = '';
+    $('depFormStatus').textContent = 'Dependency added (not saved yet).';
+    renderDependencyMap();
+  });
+  $('btnAddDepBlocker').addEventListener('click', () => {
+    const targetId = $('depBlockerTarget').value;
+    const reason = $('depBlockerReason').value.trim();
+    if (!targetId || !reason) { $('depFormStatus').textContent = 'Select a target task and enter a blocker reason.'; return; }
+    const owner = $('depBlockerOwner').value.trim() || null;
+    depMap.blockers.push({ id:depRnd('blk'), targetId, reason, owner, ownerSource:owner?'explicit':null, status:$('depBlockerStatus').value === 'resolved' ? 'resolved' : 'active' });
+    $('depBlockerReason').value = ''; $('depBlockerOwner').value = '';
+    $('depFormStatus').textContent = 'Blocker added (not saved yet).';
+    renderDependencyMap();
+  });
+  $('btnSaveDepends').addEventListener('click', async () => {
+    if (!state.briefId) return;
+    $('btnSaveDepends').disabled = true;
+    $('depFormStatus').textContent = 'Saving dependency map...';
+    try {
+      const r = await apiFetch(`/api/brief/${state.briefId}/dependencies`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({dependencyMap: depMap}) });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'Could not save dependency map');
+      depMap = data.dependencyMap;
+      $('depFormStatus').textContent = 'Dependency map saved separately; brief items and Baseline Snapshot unchanged.';
+      renderDependencyMap();
+    } catch(e){ $('depFormStatus').textContent = friendlyError(e, 'Could not save dependency map.'); }
+    finally { $('btnSaveDepends').disabled = !state.briefId; }
+  });
+  $('btnSimulate').addEventListener('click', async () => {
+    if (!state.briefId) return;
+    const proposedDeadline = $('depWhatIfDate').value;
+    if (!proposedDeadline) { $('depSimResult').innerHTML = '<div class="dep-warnings">Select a proposed deadline to simulate.</div>'; return; }
+    $('btnSimulate').disabled = true;
+    try {
+      const r = await apiFetch(`/api/brief/${state.briefId}/what-if`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({dependencyMap: depMap, proposedDeadline}) });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'Could not run simulation');
+      renderDepSimulation(data.simulation);
+    } catch(e){ $('depSimResult').innerHTML = `<div class="dep-warnings">${escapeHtml(friendlyError(e, 'Could not run simulation.'))}</div>`; }
+    finally { $('btnSimulate').disabled = !state.briefId; }
+  });
+  $('btnClearSim').addEventListener('click', () => { $('depSimResult').innerHTML = ''; $('btnClearSim').disabled = true; });
+
+  async function loadSilenceReport(){
+    if (!state.briefId) { silenceReport = null; silenceLoadedFor = null; renderSilence(); return; }
+    silenceLoadedFor = state.briefId;
+    try {
+      const r = await apiFetch(`/api/brief/${state.briefId}/silence`);
+      const data = await r.json();
+      if (data.ok && silenceLoadedFor === state.briefId) silenceReport = data.silenceReport;
+    } catch {}
+    if (silenceLoadedFor === state.briefId) renderSilence();
+  }
+  function renderSilence(){
+    $('btnRefreshSilence').disabled = !state.briefId;
+    const brief = state.result || {};
+    const rep = silenceReport;
+    const parts = [];
+    if (!briefIdMatches()) { $('silenceResult').innerHTML = ''; return; }
+    if (!rep) {
+      $('silenceResult').innerHTML = '<div class="muted small">No silence report yet. Click Refresh to evaluate unanswered questions.</div>';
+      return;
+    }
+    parts.push(`<div class="muted small">Threshold: ${escapeHtml(rep.thresholdDays)} calendar days · ${escapeHtml(rep.unansweredCount)} unanswered · ${escapeHtml(rep.flaggedCount)} flagged · ${escapeHtml(rep.unknownTimestampCount)} with unavailable waiting time · ${escapeHtml(rep.totalQuestions - rep.unansweredCount)} answered or dismissed.</div>`);
+    parts.push('<div class="proposals-head">Flagged unanswered questions (3+ calendar days)</div>');
+    if (!rep.flagged.length) parts.push('<div class="muted small">None flagged.</div>');
+    else parts.push(rep.flagged.map(q => `
+      <div class="silence-card flagged">
+        <div class="proposal-top"><strong>${escapeHtml(q.text)}</strong><span class="badge Unclear">Unanswered · Flagged</span></div>
+        <div class="q">Waiting duration: ${escapeHtml(q.waitingText)} · Timestamp: ${escapeHtml(q.timestampSource || 'unknown')} (${escapeHtml(q.timestamp || 'none')})</div>
+      </div>`).join(''));
+    const others = (rep.questions || []).filter(q => !q.answered && !q.dismissed && !q.flagged);
+    if (others.length) {
+      parts.push('<div class="proposals-head">Other unanswered questions</div>' + others.map(q => `
+        <div class="silence-card">
+          <div><strong>${escapeHtml(q.text)}</strong></div>
+          <div class="q">Status: ${escapeHtml(q.status)} · ${escapeHtml(q.waitingText)}${q.timestampSource ? ` · Timestamp: ${escapeHtml(q.timestampSource)}` : ''}</div>
+        </div>`).join(''));
+    }
+    const refs = brief.referenceFlags || [];
+    if (refs.length) {
+      parts.push('<div class="proposals-head">Vague references detected (kept Unclear)</div>' + refs.map(f => `
+        <div class="silence-card ref">
+          <div class="proposal-top"><strong>"${escapeHtml(f.quote)}"</strong><span class="badge Unclear">Needs clarification</span></div>
+          <div class="q">${escapeHtml(f.reason)}</div>
+          <div class="q">Ask: ${escapeHtml((f.suggestedQuestions || []).join(' '))}</div>
+          <div class="q">No Confirmed requirement created from this phrase.</div>
+        </div>`).join(''));
+    }
+    $('silenceResult').innerHTML = parts.join('');
+    function briefIdMatches(){ return silenceLoadedFor === null || silenceLoadedFor === state.briefId; }
+  }
+  $('btnRefreshSilence').addEventListener('click', async () => {
+    if (!state.briefId) return;
+    const btn = $('btnRefreshSilence');
+    btn.disabled = true;
+    $('silenceStatus').textContent = 'Checking unanswered questions and references...';
+    try {
+      const r = await apiFetch(`/api/brief/${state.briefId}/silence/refresh`, { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'Could not refresh');
+      state.result = data.brief; state.brief = data.brief;
+      silenceReport = data.silenceReport;
+      silenceLoadedFor = state.briefId;
+      $('silenceStatus').textContent = data.addedQuestions
+        ? `Added ${data.addedQuestions} reference clarification question(s); existing timestamps preserved.`
+        : 'Refreshed using recorded timestamps only; no waiting duration was invented.';
+      renderAll();
+    } catch(e){ $('silenceStatus').textContent = friendlyError(e, 'Something went wrong. Please try again.'); }
+    finally { btn.disabled = !state.briefId; }
+  });
 
   // init
   updateAnalyzeState();

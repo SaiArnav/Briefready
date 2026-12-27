@@ -1,7 +1,7 @@
 ﻿const { norm } = require('./util');
 
 function normStr(s){ return norm(String(s||'')).toLowerCase().trim(); }
-function isConfirmed(it){ return it && normStr(it.status) === 'confirmed'; }
+function isConfirmed(it){ return it && normStr(it.status) === 'confirmed' && normStr(it.category) !== 'existing_asset'; }
 function textOf(it){ return [it.label, it.value, it.category].filter(Boolean).join(' ').toLowerCase(); }
 function includesAny(t, words){ return words.some(w => t.includes(w)); }
 

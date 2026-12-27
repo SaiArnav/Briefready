@@ -92,9 +92,8 @@ function findEvidence(source, quote){
 }
 
 function numbersMatch(a,b){
-  const na = (a.match(/\d+(?:[.:/]\d+)*/g)||[]).join('|');
-  const nb = (b.match(/\d+(?:[.:/]\d+)*/g)||[]).join('|');
-  return na === nb;
+  const nums = s => (String(s||'').match(/\d[\d,]*(?:[.:/]\d+)*/g)||[]).map(n=>n.replace(/,/g,'')).join('|');
+  return nums(a) === nums(b);
 }
 
 function similarity(a,b){

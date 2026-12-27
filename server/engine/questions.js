@@ -19,7 +19,7 @@ function textForItem(item) {
   const cat = (item.category || '').toLowerCase();
   const l = label.toLowerCase();
   if (/\b(launch|deadline|due|go.?live|delivery date)\b/.test(l) || cat === 'date')
-    return `What is the confirmed launch/deadline date for this project?`;
+    return `What is the confirmed launch/deadline date for this project? Please give a specific calendar date (YYYY-MM-DD).`;
   if (/\b(budget|cost|price range|ballpark)\b/.test(l) || cat === 'budget')
     return `What is the confirmed budget (or budget range) for this project?`;
   if (/\b(payment|pay|invoice|milestone payment|deposit)\b/.test(l))

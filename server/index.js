@@ -6,6 +6,9 @@ const { parseBuffer, MAX_BYTES } = require('./engine/parse');
 const { analyze, applyPricesAndGate, detectScopeCreep, snapshotFromBrief, definitionOfDone } = require('./engine/index');
 const { buildPdf, buildDocx } = require('./engine/export');
 const auth = require('./engine/auth');
+const { uid } = require('./engine/util');
+const { emptyDependencyMap, validateDependencyMap, simulateDeadline, deadlineItemOf, snapshotDigest } = require('./engine/dependencies');
+const { detectVagueReferences, mergeReferenceQuestions, stampQuestions, evaluateQuestionSilence, THRESHOLD_DAYS } = require('./engine/silence');
 const crypto = require('crypto');
 
 const app = express();
@@ -221,7 +224,10 @@ app.post('/api/analyze', requireAuth, async (req,res)=>{
     // persist draft
     const store = loadStore();
     const id = 'br_' + crypto.randomBytes(9).toString('hex');
-    store.briefs[id] = { id, ownerId: req.user.id, sandboxId: req.session.sandboxId || null, status:'draft', createdAt:new Date().toISOString(), ...result, approvedSnapshot:null, prices:{} };
+    const createdAt = new Date().toISOString();
+    const b = { id, ownerId: req.user.id, sandboxId: req.session.sandboxId || null, status:'draft', createdAt, ...result, approvedSnapshot:null, prices:{} };
+    stampQuestions(b, createdAt, { markAllNew: true });
+    store.briefs[id] = b;
     saveStore(store);
     res.json({ ok:true, id, result: store.briefs[id] });
   } catch(e){
@@ -238,7 +244,7 @@ app.post('/api/brief/:id/profile', requireAuth, (req,res)=>{
   const base = profileMod.buildProfileQuestions({role,domain}, b.items||[], b.contradictions||[], b.vagueFlags||[]);
   // 3 layers in order, de-duped. General+General => universal only.
   const beforeItemsJson = itemsFingerprint(b.items||[]);
-  const defectQuestions = (b.questions||[]).filter(q=>['missing','unclear','contradiction','vague'].includes(q.sourceType));
+  const defectQuestions = (b.questions||[]).filter(q=>['missing','unclear','contradiction','vague','clarification','vague_reference'].includes(q.sourceType));
   const merged = profileMod.mergeProfileQuestions(defectQuestions, base.profileLayer||[]);
   const checklist = profileMod.buildChecklist(b.source||'', domain);
   // remove old profile-sourced domain-missing items then add relevant ones
@@ -253,10 +259,13 @@ app.post('/api/brief/:id/profile', requireAuth, (req,res)=>{
   const giveUs = profileMod.buildGiveUs(b.source||'', domain);
   const benefits = (role === 'client_owner') ? profileMod.buildBenefits(b.items||[], b.source||'', role) : [];
   const intro = "Hi [Client Name],\n\nThank you for sharing the details. To make sure we understand everything clearly, could you please confirm these points:";
-  const lines=(merged||[]).map((q,i)=>`${i+1}. ${q.text}`);
   const outro="Once you confirm these, we can move ahead with confidence.\n\nBest regards,\n[Your Name]";
   b.questions = merged;
-  b.message = intro+"\n\n"+(lines.length?lines.join('\n'):'(No questions for now.)')+"\n\n"+outro;
+  const nowIso = new Date().toISOString();
+  stampQuestions(b, b.createdAt);
+  for (const q of (b.questions||[])) if (!q.createdAt && !q.sentAt && !q.askedAt) { q.createdAt = nowIso; q.timestampSource = 'created_now'; }
+  mergeReferenceQuestions(b, detectVagueReferences(b.source||''), nowIso);
+  b.message = intro+"\n\n"+(b.questions.map((q,i)=>`${i+1}. ${q.text}`).join('\n') || '(No questions for now.)')+"\n\n"+outro;
   b.profile = { role, domain, checklist, giveUs, benefits };
   b.meta = { ...(b.meta||{}), role, domain };
   relockIfApproved(b, beforeItemsJson);
@@ -268,7 +277,27 @@ app.post('/api/brief/:id/profile', requireAuth, (req,res)=>{
 app.get('/api/brief/:id', requireAuth, (req,res)=>{
   const owned = ownedBrief(req,res); if (!owned) return;
   const { store, b } = owned;
-  res.json({ok:true, brief:b});
+  res.json({ok:true, brief:b, silenceReport:evaluateQuestionSilence(b)});
+});
+
+app.get('/api/brief/:id/silence', requireAuth, (req,res)=>{
+  const owned = ownedBrief(req,res); if (!owned) return;
+  const { b } = owned;
+  res.json({ok:true, silenceReport:evaluateQuestionSilence(b)});
+});
+
+app.post('/api/brief/:id/silence/refresh', requireAuth, (req,res)=>{
+  const owned = ownedBrief(req,res); if (!owned) return;
+  const { store, b } = owned;
+  const nowIso = new Date().toISOString();
+  stampQuestions(b, b.createdAt);
+  const flags = detectVagueReferences(b.source || '');
+  b.referenceFlags = flags;
+  const added = mergeReferenceQuestions(b, flags, nowIso);
+  b.summary = { total:(b.items||[]).length, confirmed:(b.items||[]).filter(i=>i.status==='Confirmed').length, unclear:(b.items||[]).filter(i=>i.status==='Unclear').length, missing:(b.items||[]).filter(i=>i.status==='Missing').length, contradictions:(b.contradictions||[]).length, vague:(b.vagueFlags||[]).length };
+  b.updatedAt = nowIso;
+  saveStore(store);
+  res.json({ok:true, addedQuestions:added, referenceFlags:flags, brief:b, silenceReport:evaluateQuestionSilence(b)});
 });
 
 app.put('/api/brief/:id', requireAuth, (req,res)=>{
@@ -311,13 +340,102 @@ app.put('/api/brief/:id', requireAuth, (req,res)=>{
   res.json({ok:true, brief:b});
 });
 
+app.post('/api/brief/:id/reply', requireAuth, (req,res)=>{
+  const owned = ownedBrief(req,res); if (!owned) return;
+  const { store, b } = owned;
+  const text = String((req.body && req.body.text) || '');
+  if (!text.trim()) return res.status(400).json({ok:false,error:'Please paste the client reply before parsing.'});
+  if (text.length > 20000) return res.status(400).json({ok:false,error:'Reply is too long. Please paste up to 20000 characters.'});
+  try {
+    const { parseReply } = require('./engine/reply');
+    const out = parseReply(b, text);
+    if (!out.duplicate) {
+      b.replies = Array.isArray(b.replies) ? b.replies : [];
+      b.proposals = Array.isArray(b.proposals) ? b.proposals : [];
+      b.replyClarifications = Array.isArray(b.replyClarifications) ? b.replyClarifications : [];
+      b.replies.push(out.reply);
+      b.proposals.push(...out.proposals);
+      b.replyClarifications.push(...out.clarifications);
+      const qNorm = s => String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+      b.questions = Array.isArray(b.questions) ? b.questions : [];
+      for (const c of out.clarifications) {
+        if (!c.message) continue;
+        if ((b.questions||[]).some(q => qNorm(q.text) === qNorm(c.message))) continue;
+        b.questions.push({ id: uid('q'), priority: 1, priorityLabel:'clarification', text:c.message, because:c.reason||'', reason:c.reason||'', sourceIds:[], sourceItemId:c.existingItemId||null, sourceType:'clarification', replyId:out.reply.replyId, createdAt:out.reply.receivedAt, timestampSource:'reply_receivedAt', status:'open' });
+      }
+      b.questions = b.questions.map((q,i)=>({...q, index:i+1}));
+      stampQuestions(b, b.createdAt);
+      saveStore(store);
+    }
+    res.json({ ok:true, duplicate:out.duplicate, reply:out.reply, proposals:out.proposals, clarifications:out.clarifications, extraSegments:out.extraSegments, brief:b });
+  } catch(e){ res.status(400).json({ok:false,error:e.message||'Could not parse the reply.'}); }
+});
+
+app.post('/api/brief/:id/reply/:pid/decision', requireAuth, (req,res)=>{
+  const owned = ownedBrief(req,res); if (!owned) return;
+  const { store, b } = owned;
+  const { decision, expectedStatus } = req.body || {};
+  const beforeItemsJson = itemsFingerprint(b.items||[]);
+  const previousSnapshot = b.approvedSnapshot;
+  const previousApprovedAt = b.approvedAt;
+  try {
+    const { decideProposal } = require('./engine/reply');
+    const out = decideProposal(b, String(req.params.pid||''), decision, expectedStatus);
+    if (decision === 'approve' && relockIfApproved(b, beforeItemsJson)) {
+      if (previousSnapshot) {
+        b.baselineHistory = Array.isArray(b.baselineHistory) ? b.baselineHistory : [];
+        b.baselineHistory.push({ snapshot:previousSnapshot, approvedAt:previousApprovedAt, supersededAt:new Date().toISOString(), reason:'Approved client reply change' });
+      }
+    }
+    b.summary = { total:(b.items||[]).length, confirmed:(b.items||[]).filter(i=>i.status==='Confirmed').length, unclear:(b.items||[]).filter(i=>i.status==='Unclear').length, missing:(b.items||[]).filter(i=>i.status==='Missing').length, contradictions:(b.contradictions||[]).length, vague:(b.vagueFlags||[]).length };
+    b.updatedAt = new Date().toISOString();
+    saveStore(store);
+    res.json({ok:true, proposal:out.proposal, changedItem:out.changedItem, brief:b});
+  } catch(e){ res.status(e.status||400).json({ok:false, code:e.code||undefined, error:e.message||'Could not apply decision.'}); }
+});
+
+app.get('/api/brief/:id/dependencies', requireAuth, (req,res)=>{
+  const owned = ownedBrief(req,res); if (!owned) return;
+  const { b } = owned;
+  res.json({
+    ok:true,
+    dependencyMap: b.dependencyMap || emptyDependencyMap(),
+    baselineDeadline: deadlineItemOf(b),
+    approved: b.status === 'approved',
+    snapshotDigest: snapshotDigest(b),
+    itemsFingerprint: itemsFingerprint(b.items || [])
+  });
+});
+
+app.put('/api/brief/:id/dependencies', requireAuth, (req,res)=>{
+  const owned = ownedBrief(req,res); if (!owned) return;
+  const { store, b } = owned;
+  const input = (req.body && req.body.dependencyMap) ? req.body.dependencyMap : req.body;
+  const map = validateDependencyMap(input, b);
+  b.dependencyMap = map;
+  b.updatedAt = new Date().toISOString();
+  saveStore(store);
+  res.json({ ok:true, dependencyMap: map, snapshotDigest: snapshotDigest(b), itemsFingerprint: itemsFingerprint(b.items || []) });
+});
+
+app.post('/api/brief/:id/what-if', requireAuth, (req,res)=>{
+  const owned = ownedBrief(req,res); if (!owned) return;
+  const { b } = owned;
+  const body = req.body || {};
+  const map = body.dependencyMap ? body.dependencyMap : (b.dependencyMap || emptyDependencyMap());
+  try {
+    const simulation = simulateDeadline(b, map, body.proposedDeadline);
+    res.json({ ok:true, simulation, dependencyMap: validateDependencyMap(map, b) });
+  } catch(e){ res.status(400).json({ok:false,error:e.message||'Could not run simulation.'}); }
+});
+
 app.post('/api/brief/:id/approve', requireAuth, (req,res)=>{
   const owned = ownedBrief(req,res); if (!owned) return;
   const { store, b } = owned;
   // Approval floor: a brief with nothing actually confirmed must not be
   // approved/exported as a baseline. Require at least one Confirmed
   // deliverable, or at least two Confirmed (non-excluded) items.
-  const confirmed = (b.items||[]).filter(i => i.status === 'Confirmed' && !/^Excluded:/i.test(String(i.value||'')));
+  const confirmed = (b.items||[]).filter(i => i.status === 'Confirmed' && i.category !== 'existing_asset' && !/^Excluded:/i.test(String(i.value||'')));
   const hasDeliverable = confirmed.some(i => i.category === 'deliverable');
   if (!hasDeliverable && confirmed.length < 2) {
     return res.status(422).json({ok:false, code:'APPROVAL_FLOOR', error:'This brief has nothing confirmed yet, so it cannot be approved as a baseline. Confirm at least the deliverable (what is being built) from the client request first, then approve.'});
