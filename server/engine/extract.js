@@ -470,6 +470,11 @@ function detectBudget(text){
     if(q && q.index < idx){ val = text.slice(q.index, idx + val.length).trim(); idx = q.index; }
     out.push({value:val, quote:exactQuote(text, idx, val.length), idx, kind:q?'uncertain':'amount'});
   }
+  const amountBudgetRe=/\b(around|approx\w*|roughly|maybe|up to|maximum|max)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:rupees\s+)?budget\b/ig;
+  while((rm=amountBudgetRe.exec(text))){
+    if(out.some(o=>Math.abs(o.idx-rm.index)<12)) continue;
+    out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:rm[1]?'uncertain':'amount'});
+  }
   // vague/missing budget mentions
   const missingRe = /\b(budget\s*(?:is|:)?\s*(?:flexible|open|not sure|tbd|to be decided|unknown|depends|negotiable|not fixed|n\/a)|flexible budget|no fixed budget|budget not decided)\b/ig;
   let m;

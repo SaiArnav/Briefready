@@ -713,3 +713,6 @@ html[data-theme="dark"] .q-pri{color:#e8b34b}
 .silence-card.ref{border-left:4px solid var(--red)}
 .silence-card .q{font-size:12px;color:var(--ink2);margin:6px 0}
 
+/* Header must never be hidden by entrance animations (mobile light mode) */
+.topbar,.topbar *{opacity:1 !important;visibility:visible !important}
+.topbar{background:#17211c !important;color:#f7f1e3 !important}
