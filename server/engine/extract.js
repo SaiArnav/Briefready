@@ -236,12 +236,8 @@ function detectPages(text){
   while((m=re.exec(text))){
     const quote = exactQuote(text, m.index, m[0].length);
     // Hedge only if in same clause within 5 words of the number/pages phrase (never across sentence boundary).
-<<<<<<< Updated upstream
-    const hedged = isHedgedNear(text, m.index, m[0].length, 5) || !!m[2];
-=======
     if(hasNegationNear(text, m.index, m[0].length)) continue;
-    const hedged = isHedgedNear(text, m.index, m[0].length, 5);
->>>>>>> Stashed changes
+    const hedged = isHedgedNear(text, m.index, m[0].length, 5) || !!m[2];
     results.push({ value: (m[2] ? m[1]+' or '+m[2] : m[1]) + ' ' + ( /screen/i.test(m[0]) ? (parseInt(m[1],10)===1?'screen':'screens') : (parseInt(m[1],10)===1?'page':'pages') ), quote, idx:m.index, hedged });
   }
   const KNOWN_PAGES = new Set(['home','about','menu','gallery','contact','services','pricing','blog','faq','testimonials','team','products','booking','appointments','courses','properties','plans']);
@@ -400,15 +396,6 @@ function budgetQualifier(text, idx, len){
 }
 function detectBudget(text){
   const out=[];
-<<<<<<< Updated upstream
-  // Ranges first: 20-25k, 1.5-2 lakh (uncertain by definition)
-  const rangeRe=/\b(\d+(?:\.\d+)?)\s*[-\u2013]\s*(\d+(?:\.\d+)?)\s*(k|lakh|lakhs|crore)?\b/ig;
-  let rm; while((rm=rangeRe.exec(text))){
-    const ctx=text.slice(Math.max(0,rm.index-40), rm.index+rm[0].length+20);
-    if(!/budget|rs|inr|₹|lakh|pay|spend|cost|price|charge|\bk\b/i.test(ctx)) continue;
-    if(/^\s*(weeks?|days?|months?|pages?|screens?)\b/i.test(text.slice(rm.index+rm[0].length, rm.index+rm[0].length+12))) continue;
-    out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:'uncertain'});
-=======
   const NUM = '\\d{1,3}(?:,\\d{3})*(?:\\.\\d+)?|\\d+(?:\\.\\d+)?';
   // Ranges first: 20-25k, 1.5-2 lakh, 50,000-60,000, between 50,000 and 60,000 (uncertain by definition)
   const rangeRe=new RegExp(`\\b(?:between\\s+)?(${NUM})\\s*(?:[-–—]|to)\\s*(${NUM})\\s*(k|lakh|lakhs|crore)?\\b`,'ig');
@@ -423,7 +410,6 @@ function detectBudget(text){
       if(q && q.index < idx){ val = text.slice(q.index, idx + val.length).trim(); idx = q.index; }
       out.push({value:val, quote:exactQuote(text,idx,val.length), idx, kind:'uncertain'});
     }
->>>>>>> Stashed changes
   }
   // Indian units: 1.5 lakh, 2 crore (with budget context or currency-ish context)
   const lakhRe=/(?<![\d.])(\d+(?:\.\d+)?)\s*(lakh|lakhs|crore|crores)\b/ig;
@@ -457,7 +443,6 @@ function detectBudget(text){
       out.push({value:finalVal, quote, idx:finalIdx, kind:q?'uncertain':'amount'});
     }
   }
-<<<<<<< Updated upstream
   // word-number budgets: "around forty thousand", "fifty thousand rupees"
   const wordNumRe=/\b(?:budget|spend|pay|cost|price)?\s*(around|approx\w*|roughly|maybe|up to)?\s*(ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one|two|three|four|five)\s+(thousand|lakh|lakhs)\b/ig;
   while((rm=wordNumRe.exec(text))){
@@ -465,7 +450,7 @@ function detectBudget(text){
     if(!/budget|spend|pay|cost|price|rupees|rs|₹/i.test(ctx)) continue;
     if(out.some(o=>Math.abs(o.idx-rm.index)<12)) continue;
     out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:rm[1]?'uncertain':'amount'});
-=======
+  }
   const commaRe = /(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?\b/g;
   let cm;
   while((cm = commaRe.exec(text))){
@@ -475,7 +460,6 @@ function detectBudget(text){
     let val = cm[0].trim(), idx = cm.index;
     if(q && q.index < idx){ val = text.slice(q.index, idx + val.length).trim(); idx = q.index; }
     out.push({value:val, quote:exactQuote(text, idx, val.length), idx, kind:q?'uncertain':'amount'});
->>>>>>> Stashed changes
   }
   // vague/missing budget mentions
   const missingRe = /\b(budget\s*(?:is|:)?\s*(?:flexible|open|not sure|tbd|to be decided|unknown|depends|negotiable|not fixed|n\/a)|flexible budget|no fixed budget|budget not decided)\b/ig;
@@ -501,12 +485,8 @@ function detectBudget(text){
   const filtered=[];
   out.sort((a,b)=> (a.kind==='uncertain'?0:a.kind==='amount'?1:2)-(b.kind==='uncertain'?0:b.kind==='amount'?1:2) || (/lakh|crore/i.test(b.value)?1:0)-(/lakh|crore/i.test(a.value)?1:0) || b.value.length-a.value.length || a.idx-b.idx);
   for(const o of out){
-<<<<<<< Updated upstream
-    if(filtered.some(f=> o.idx < f.idx + f.value.length + 12 && f.idx < o.idx + o.value.length + 12)) continue;
-=======
     const oEnd = o.idx + o.value.length;
     if(filtered.some(f => o.idx < f.idx + f.value.length && f.idx < oEnd)) continue;
->>>>>>> Stashed changes
     filtered.push(o);
   }
   return filtered;
@@ -532,14 +512,10 @@ function detectDeadline(text){
     {re:/\b(tomorrow|day after tomorrow)\b/ig, kind:'vague'},
     {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
     {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
-<<<<<<< Updated upstream
-    {re:/\b(?:by|before)\s+(?:the\s+)?(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/ig, kind:'vague'}
-=======
     {re:/\b(?:by|before)\s+(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi|lohri|baisakhi|rakhi|janmashtami|karwa chauth)\b/ig, kind:'vague'},
     {re:/\b(?:by|before|pehle|pahle|se pehle|ke pehle)\s+(?:makar\s+)?sankranti\b|\b(?:makar\s+)?sankranti\s+(?:tak|till|until|by|pehle|pahle)\b/ig, kind:'vague'},
     {re:/\b(?:agle|agla)\s+(?:month|mahina|mahine|week|hafte|year|saal)\b|\bthis\s+(?:mahina|mahine|hafte)\b/ig, kind:'vague'},
     {re:/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(?:tak|till|until|by|pehle|pahle)\b|\b(?:tak|till|until|pehle|pahle)\s+(?:end of\s+)?(?:this\s+|agle\s+|agla\s+)?(?:month|mahina|mahine)\b/ig, kind:'vague'}
->>>>>>> Stashed changes
   ];
   for(const p of patterns){
     const re=new RegExp(p.re.source,p.re.flags);
@@ -721,11 +697,7 @@ function deadlineUncertainty(value){
   if(/\b\d{1,2}\s*[-\u2013]\s*\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v)) return 'Deadline given as a date range — confirm the exact date.';
   if(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[- ]first|thirtieth|thirty[- ]first)\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v) && !/\d{4}/.test(v)) return 'Word-form date without a year — confirm the exact calendar date.';
   if(/\b(maybe|perhaps|probably|approx|around|roughly|tentative|or)\b/i.test(v) && !/^\s*(deadline|due)\s*(is|:)?\s*\d/i.test(v)) return 'Deadline wording is uncertain (maybe/around/or) — exact date needed.';
-<<<<<<< Updated upstream
-  const fest=v.match(/\b(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi)\b/i);
-=======
   const fest=v.match(/\b(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi|makar\s+sankranti|sankranti|lohri|baisakhi|rakhi|janmashtami|karwa chauth)\b/i);
->>>>>>> Stashed changes
   if(fest) return `Festival deadline "${fest[0]}" needs an exact calendar date.`;
   const num=v.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/);
   if(num){
@@ -1069,3 +1041,4 @@ function extractAndClassify(sourceText){
 }
 
 module.exports = { extractAndClassify, VAGUE_WORDS };
+
