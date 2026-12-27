@@ -136,7 +136,7 @@ app.post('/api/auth/register', (req,res)=>{
     return res.status(409).json({ok:false,error:'An account with this email already exists. Please log in.'});
   }
   const id = 'usr_' + crypto.randomBytes(9).toString('hex');
-  const user = { id, name: String(name).trim(), email: normEmail, role, passwordHash: auth.hashPassword(String(password)), createdAt: new Date().toISOString() };
+  const user = { id, name: String(name).trim().slice(0,100), email: normEmail, role, passwordHash: auth.hashPassword(String(password)), createdAt: new Date().toISOString() };
   store.users[id] = user;
   const token = createSession(store, user);
   saveStore(store);
@@ -172,7 +172,7 @@ app.patch('/api/auth/profile', requireAuth, (req,res)=>{
   if (name !== undefined && !String(name).trim()) return res.status(400).json({ok:false,error:'Please enter your name.'});
   const store = loadStore();
   const user = store.users[req.user.id];
-  if (name !== undefined) user.name = String(name).trim();
+  if (name !== undefined) user.name = String(name).trim().slice(0,100);
   if (role !== undefined) user.role = role;
   saveStore(store);
   res.json({ ok:true, user: auth.publicUser(user) });
@@ -220,7 +220,10 @@ app.post('/api/parse', requireAuth, upload.single('file'), async (req,res)=>{
 app.post('/api/analyze', requireAuth, async (req,res)=>{
   try {
     const { text, meta } = req.body || {};
-    const result = analyze(text || '', { ...(meta || {}), role: req.user.role });
+    if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ok:false,error:'Please paste or upload a client request before analysing.'});
+    if (text.length > 50000) return res.status(400).json({ok:false,error:'Request is too long (max 50,000 characters). Please paste the relevant part.'});
+    const safeMeta = (meta && typeof meta === 'object' && !Array.isArray(meta)) ? meta : {};
+    const result = analyze(text, { domain: typeof safeMeta.domain==='string' ? safeMeta.domain.slice(0,50) : 'general', role: req.user.role });
     // persist draft
     const store = loadStore();
     const id = 'br_' + crypto.randomBytes(9).toString('hex');
@@ -586,6 +589,7 @@ function buildMarkdown(b, snapshot){
   return lines.join('\n');
 }
 
+app.use('/api', (req,res)=> res.status(404).json({ok:false,error:'Not found.'}));
 app.use((err, req, res, next)=>{
   if (err && (err.code === 'LIMIT_FILE_SIZE')) return res.status(400).json({ok:false,error:'File too large. Maximum upload size is 10 MB.'});
   if (err && err.type === 'entity.too.large') return res.status(413).json({ok:false,error:'Request too large. Please paste a shorter request or upload a file up to 10 MB.'});

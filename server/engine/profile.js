@@ -27,7 +27,7 @@ function has(source, pats){ const t=norm(source); return pats.some(p=>p.test ? p
 function universalQuestions(){
   return [
     {text:'What is your budget for this project? (a range is fine)', because:'Budget decides what can be built now vs later.', key:'budget'},
-    {text:'When do you need this ready? Please share a date.', because:'A clear deadline helps plan the work.', key:'deadline'},
+    {text:'When do you need this ready? Please share the deadline date.', because:'A clear deadline helps plan the work.', key:'deadline'},
     {text:'Who will approve the work and give final feedback?', because:'One clear approver avoids delays.', key:'approver'},
     {text:'How will we know the work is finished and okay to hand over?', because:'Clear done criteria prevent misunderstandings.', key:'done'},
     {text:'Who will give the photos and text/content for the website ? you or us?', because:'Content ownership affects timeline.', key:'content_owner'}
@@ -439,8 +439,17 @@ function mergeProfileQuestions(existingQuestions, profileLayer){
   const seen = new Set();
   const out = [];
   const normKey = (t)=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-  for(const q of profileLayer){ const k=normKey(q.text); if(k && !seen.has(k)){ seen.add(k); out.push(q);} }
-  for(const q of (existingQuestions||[])){ const k=normKey(q.text); if(k && !seen.has(k)){ seen.add(k); out.push({...q, sourceType:q.sourceType||'detail'});} }
+  const topicKey = (t)=>{ const x=String(t||'').toLowerCase();
+    if(/budget|cost for this project/.test(x)) return 'topic:budget';
+    if(/when do you need|deadline|launch date|ready\?|specific calendar date/.test(x)) return 'topic:deadline';
+    if(/who will give|who will provide.*content|content.*by when|photos and text/.test(x)) return 'topic:content';
+    if(/who will approve|approve the work|final feedback|responsible for approval/.test(x)) return 'topic:approval';
+    if(/how will we know|acceptance|done criteria|sign.?off|finished and okay/.test(x)) return 'topic:done';
+    if(/how will payment|payment terms/.test(x)) return 'topic:payment';
+    if(/rounds of changes|revision rounds/.test(x)) return 'topic:revisions';
+    return null; };
+  for(const q of profileLayer){ const k=normKey(q.text), tk=topicKey(q.text); if(k && !seen.has(k) && !(tk&&seen.has(tk))){ seen.add(k); if(tk)seen.add(tk); out.push(q);} }
+  for(const q of (existingQuestions||[])){ const k=normKey(q.text), tk=topicKey(q.text); if(k && !seen.has(k) && !(tk&&seen.has(tk))){ seen.add(k); if(tk)seen.add(tk); out.push({...q, sourceType:q.sourceType||'detail'});} }
   return out.map((q,i)=>({ ...q, index:i+1 }));
 }
 

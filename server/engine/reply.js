@@ -17,7 +17,7 @@ const TOPICS = [
   { key: 'deadline', label: 'Deadline / launch', category: 'date', valueKind: 'date',
     qRe: /\b(deadline|launch|due date|when do you need|delivery date|go.?live|timeline|date)\b/i,
     itemRe: /\b(deadline|launch|due|date|timeline|go.?live)\b/i, categories: ['date'],
-    cueRe: /\b(deadline|launch|due|delivery|ready|go.?live|timeline|by|before)\b/i },
+    cueRe: /\b(deadline|launch|due|delivery|ready|go.?live|timeline)\b/i },
   { key: 'online_booking', label: 'Online booking', category: 'feature', valueKind: 'boolean',
     qRe: /\b(online\s+booking|table\s+booking|appointments?|reservations?|booking)\b/i,
     itemRe: /\b(online\s+booking|booking|appointments?|reservations?)\b/i, categories: [],
@@ -245,13 +245,20 @@ function parseReply(brief, replyText) {
     }
   }
   for (const it of items) {
-    if (it.status !== 'Confirmed') continue;
+    if (it.status !== 'Confirmed') {
+      const t = topicForItem(it);
+      if (t && !candidateTopics.has(t.key)) candidateTopics.set(t.key, [{ question: { id: null, text: t.label }, item: it }]);
+      continue;
+    }
     const t = topicForItem(it);
     if (!t) continue;
     if (!confirmedByTopic.has(t.key)) confirmedByTopic.set(t.key, []);
     confirmedByTopic.get(t.key).push(it);
   }
 
+  for (const key of ['budget','deadline','pages','content_owner','approver','done_criteria','online_booking']) {
+    if (!candidateTopics.has(key) && TOPIC_BY_KEY[key]) candidateTopics.set(key, [{ question: { id: null, text: TOPIC_BY_KEY[key].label }, item: null }]);
+  }
   const proposals = [];
   const clarifications = [];
   const extraSegments = [];
@@ -459,7 +466,7 @@ function decideProposal(brief, proposalId, decision, expectedStatus) {
   const topic = TOPIC_BY_KEY[p.topic];
   if (topic) {
     const confirmedConflict = items
-      .filter(it => it.status === 'Confirmed')
+      .filter(it => it.status === 'Confirmed' && topicForItem(it) && topicForItem(it).key === p.topic)
       .map(it => ({ item: it, conflict: conflictForItem(it, topic, p.proposedValue, { numeric: null, currency: null }) }))
       .find(x => x.conflict);
     if (confirmedConflict) {

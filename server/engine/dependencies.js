@@ -6,6 +6,7 @@ const UNAVAILABLE = 'Unavailable (no user-entered estimate)';
 const DECLARED = ['completed', 'pending', 'blocked', 'unknown'];
 const EXTERNAL = ['completed', 'pending', 'blocked', 'unknown'];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+function isValidIsoDate(v){ if(!ISO_DATE.test(String(v||''))) return false; const [y,m,d]=String(v).split('-').map(Number); const dt=new Date(Date.UTC(y,m-1,d)); return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d; }
 
 function emptyDependencyMap() {
   return { version: 1, updatedAt: null, tasks: [], dependencies: [], blockers: [], warnings: [] };
@@ -53,7 +54,7 @@ function validateDependencyMap(input, brief) {
     taskIds.add(id);
     const owner = cleanStr(t.owner, 150) || null;
     const declaredStatus = DECLARED.includes(t.declaredStatus) && t.declaredStatus !== 'unknown' ? t.declaredStatus : null;
-    const dueDate = ISO_DATE.test(String(t.dueDate || '')) ? String(t.dueDate) : null;
+    const dueDate = isValidIsoDate(t.dueDate) ? String(t.dueDate) : null;
     const itemId = typeof t.itemId === 'string' && itemIds.has(t.itemId) ? t.itemId : null;
     tasks.push({
       id,
@@ -239,7 +240,7 @@ function deriveGraph(map) {
     return status;
   }
 
-  const nodes = tasks.map(t => resolve(t.id));
+  const nodes = tasks.map(t => { resolve(t.id); return memo.get(t.id); });
   return { byId, nodes, cycles, inconsistentRecords };
 }
 function buildChain(nodeId, graph, map) {
@@ -290,7 +291,7 @@ function simulateDeadline(brief, inputMap, proposedRaw) {
   const graph = deriveGraph(map);
   const original = deadlineItemOf(brief);
   const proposedText = cleanStr(proposedRaw, 100) || NOT_SPECIFIED;
-  const proposedIso = ISO_DATE.test(proposedText) ? proposedText : null;
+  const proposedIso = isValidIsoDate(proposedText) ? proposedText : null;
   const originalIso = original ? original.iso : null;
   let direction = 'unknown';
   if (originalIso && proposedIso) direction = proposedIso < originalIso ? 'earlier' : (proposedIso > originalIso ? 'later' : 'same');
@@ -322,6 +323,10 @@ function simulateDeadline(brief, inputMap, proposedRaw) {
     };
     if (node.status === 'completed') {
       knownNotAffected.push({ ...base, reason: 'Explicitly completed.' });
+      continue;
+    }
+    if (explicitLinks.length && !explicitLinks.some(t2=>t2.id===node.id)) {
+      knownNotAffected.push({ ...base, reason: 'Not explicitly linked to the project deadline.' });
       continue;
     }
     if (node.status === 'unknown') {

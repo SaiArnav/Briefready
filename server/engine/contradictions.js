@@ -64,6 +64,7 @@ function detectContradictions(items, sourceText){
     if(pa && pb && pa[1]!==pb[1]) return;
     // Range/approximate budgets are Unclear already, not a contradiction
     if(type==='budget' && /range|approximation|hedged|approximate|cap|maximum|up to/i.test((a.reason||'')+(b.reason||''))) return;
+    if(/not decided|undecided|to be decided|not fixed|tbd/i.test((a.value||'')+(b.value||''))) return;
     const qa = quoteFor(a, sourceText);
     const qb = quoteFor(b, sourceText);
     // code re-check: both quotes must be verified/found in source
@@ -145,6 +146,13 @@ function detectContradictions(items, sourceText){
     }
   }
 
+  // feature requested vs excluded
+  for (let i=0;i<list.length;i++) for (let j=i+1;j<list.length;j++){
+    const a=list[i], b=list[j];
+    if ((a.label||'').toLowerCase() !== (b.label||'').toLowerCase()) continue;
+    const exA=/^Excluded:/i.test(a.value||''), exB=/^Excluded:/i.test(b.value||'');
+    if (exA !== exB) add('feature', a, b, `"${a.label}" is both requested and excluded.`);
+  }
   // contact info
   const contacts = list.filter(i=>/contact|email|phone/i.test(i.category||' '+(i.label||'')) || /@|\+?\d[\d\s().-]{7,}\d/.test(i.value||''));
   for (let i=0;i<contacts.length;i++){

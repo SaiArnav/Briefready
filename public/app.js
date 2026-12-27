@@ -25,7 +25,7 @@
       applyTheme(next);
     });
   }
-  initTheme();
+  // theme handled by theme.js (single bottom-right toggle)
   const state = { briefId: null, brief: null, result: null, selectedItemId: null, snapshotLoaded: null, activeTab: 'all', role:'general', domain:'general' };
   const emptyDepMap = () => ({ version:1, updatedAt:null, tasks:[], dependencies:[], blockers:[], warnings:[] });
   let depMap = emptyDepMap();
@@ -58,6 +58,9 @@
     document.body.classList.toggle('logged-in', !!user);
     showAnalyzeHint();
   }
+  function draftKey() { return authState.user ? 'briefready_draft_' + authState.user.id : null; }
+  function saveDraft() { const k = draftKey(); if (!k) return; try { localStorage.setItem(k, $('sourceText').value); } catch {} }
+  function restoreDraft() { const k = draftKey(); if (!k) return; try { const v = localStorage.getItem(k); if (v && !$('sourceText').value) { $('sourceText').value = v; } } catch {} }
   function showAuth() { $('authOverlay').classList.remove('hidden'); document.body.classList.add('auth-open'); setTimeout(()=>{ const e=$('authEmail'); if(e) e.focus(); },0); }
   function hideAuth() { const btn = document.activeElement && document.activeElement.id ? document.activeElement : $('authSubmit'); if (window.briefWaveFrom) window.briefWaveFrom(btn); $('authOverlay').classList.add('hidden'); document.body.classList.remove('auth-open'); }
   function setAuthMode(mode) {
@@ -82,6 +85,7 @@
     if (!data.ok) throw new Error(data.error || 'Something went wrong.');
     setUser(data.user, data.token);
     hideAuth();
+    restoreDraft();
     refreshProfileOnCurrentAnalysis();
   }
   $('tabLogin').addEventListener('click', () => setAuthMode('login'));
@@ -164,9 +168,17 @@
     if (params.get('token') || googleStatus) {
       window.history.replaceState({}, '', window.location.pathname);
     }
-    try { if (authState.token) await apiFetch('/api/auth/logout', { method: 'POST' }); } catch {}
-    setUser(null, '');
-    showAuth();
+    if (authState.token) {
+      try {
+        const r = await apiFetch('/api/auth/me');
+        const data = await r.json().catch(() => null);
+        if (r.ok && data && data.ok && data.user) {
+          setUser(data.user);
+          hideAuthSilent();
+          restoreDraft();
+        } else { setUser(null, ''); showAuth(); }
+      } catch { setUser(null, ''); showAuth(); }
+    } else showAuth();
     if (googleStatus) {
       const messages = {
         not_configured: 'Google login is not set up yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server (see README).',
@@ -417,7 +429,7 @@
   }
 
   function updateAnalyzeState(){ btnAnalyze.disabled = !sourceText.value.trim() && !fileInput.files[0]; showAnalyzeHint(); }
-  sourceText.addEventListener('input', () => { updateAnalyzeState(); showError(''); });
+  sourceText.addEventListener('input', () => { updateAnalyzeState(); showError(''); saveDraft(); });
   fileInput.addEventListener('change', async () => {
     showError('');
     const f = fileInput.files[0];
@@ -450,6 +462,8 @@
     state.briefId = null; state.brief = null; state.result = null; state.selectedItemId = null; state.snapshotLoaded = null;
     sourceText.value = ''; fileInput.value = ''; fileName.textContent = 'No file chosen';
     showError(''); updateAnalyzeState(); renderGiveUs(localGiveUs());
+    const rt=$('replyText'); if(rt) rt.value='';
+    depMap = emptyDepMap(); depLoadedFor = null; silenceReport = null; silenceLoadedFor = null;
     $('analysisEmpty').classList.remove('hidden');
     $('analysisLoading').classList.add('hidden');
     $('analysisResults').classList.add('hidden');
@@ -484,7 +498,7 @@
       celebrate(btnAnalyze, '✓ Analysed', document.querySelectorAll('.grid .panel')[1], 'ANALYSED ✓', 'amber');
     } catch(e) {
       showError(friendlyError(e, 'Something went wrong. Please try again.'));
-      state.result = null;
+      state.result = null; state.briefId = null; state.brief = null;
       $('analysisEmpty').classList.remove('hidden');
       $('analysisResults').classList.add('hidden');
     } finally {
@@ -613,7 +627,7 @@
         state.result.approvedSnapshot = null;
         state.result.approvedAt = null;
       }
-    } catch(e) { /* non-blocking */ }
+    } catch(e) { showError('Your edit could not be saved. Please check your connection and try again.'); }
   }
 
   function renderContradictions(r){

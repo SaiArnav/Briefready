@@ -730,5 +730,27 @@ total++; pass += test('Deadline: vague month forms stay Unclear', () => {
   }
 });
 
+total++; pass += test('R3 I1: 3 answers -> 3 pending proposals, each approvable', () => {
+  const { parseReply, decideProposal } = require('../server/engine/reply');
+  const r = analyze('Need a bakery website. Modern look.', {role:'freelancer',domain:'general'});
+  const brief = { id:'br_t', items:r.items, questions:r.questions, replies:[], proposals:[], clarifications:[] };
+  const out = parseReply(brief, 'Budget is 50000. Launch by 1 Feb 2027. We need 5 pages.');
+  assert(out.proposals.length===3, 'expected 3 proposals got '+out.proposals.length);
+  brief.proposals = out.proposals; brief.replies=[{replyId:out.proposals[0].replyId, rawText:'Budget is 50000. Launch by 1 Feb 2027. We need 5 pages.'}];
+  for (const p of [...out.proposals]) decideProposal(brief, p.id, 'approve');
+});
+
+total++; pass += test('R3 I2: what-if lists affected, invents nothing', () => {
+  const { simulateDeadline } = require('../server/engine/dependencies');
+  const sim = simulateDeadline({items:[],contradictions:[]},{tasks:[{label:'Design',declaredStatus:'pending'}],dependencies:[],blockers:[]},'2027-01-15');
+  assert(sim.affected.length===1 && /Unavailable/.test(sim.affected[0].effortCostText), 'affected/unavailable');
+});
+
+total++; pass += test('R3 I3 + false positives: reference flagged, app-launch not a deliverable', () => {
+  const r = analyze('Similar to the reference. Landing page for app launch, budget 30000.', {role:'freelancer',domain:'general'});
+  assert(r.referenceFlags.length>0, 'reference flag');
+  assert(!r.items.some(i=>i.value==='App'), 'no false App deliverable');
+});
+
 console.log(`\n${pass}/${total} tests passed`);
 process.exit(pass===total ? 0 : 1);

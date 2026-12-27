@@ -58,7 +58,7 @@ Open http://localhost:3000
 - Uncertain numbers (maybe/around/ranges), lakh/crore budgets, festival deadlines, past dates, and ambiguous numeric dates are captured as Unclear with a clarifying question, never silently Confirmed.
 - Quote gate prices must be positive numbers; clearing a price blocks R3 again. Scope check ignores excluded/missing/unclear items and flags page-count changes.
 - Oversize uploads/pastes return clean JSON errors (no stack traces). Store writes are atomic; a corrupt store file is backed up and logged loudly instead of silently wiped.
-- Regression suite: `npm test` — 58 tests (original + hard-case/workflow + quick-win regressions, auth, demo isolation, export gating).
+- Regression suite: `npm test` — 61 tests (original + hard-case/workflow + quick-win regressions, auth, demo isolation, export gating).
 
 ## Quick-win pass (2026-12-22, after the audit fixes)
 - **Approval floor:** all-Missing/effectively-empty briefs cannot be approved (server 422 + UI warning); at least one Confirmed deliverable, or two Confirmed items, is required.
@@ -81,7 +81,7 @@ Method: 5 hand-labelled sample client requests (bakery, restaurant, clinic, port
 
 | Measure | Result |
 |---|---|
-| Automated tests (`npm test`) | 58/58 passing |
+| Automated tests (`npm test`) | 61/61 passing |
 | Expected items correctly Confirmed (recall) | 15/15 (1.00) |
 | Invented deadlines/budgets/features in trap cases | 0 |
 | Confirmed items carrying verified evidence quotes | 100% |
@@ -91,6 +91,11 @@ Method: 5 hand-labelled sample client requests (bakery, restaurant, clinic, port
 Note: this recall is on a team-written set and the engine was tuned on its one initial miss (clinic booking), so it is not held-out accuracy. The rule-based engine can still miss unusual phrasing outside these samples; the Evidence Verifier and human approval step are the safeguards.
 
 Round 2 updated PDF: https://drive.google.com/file/d/1ze8dWWCtLODIZmFoW98y0J9Rhvt1SFi2/view?usp=drivesdk
+
+## Round 3 improvements (implemented, acceptance-tested locally)
+- **I1 Reply Parser with Diff** — 3 answers produce 3 pending proposals, each individually approvable/rejectable, nothing auto-applied.
+- **I2 Dependency Mapper with What-If** — deadline simulation lists affected tasks, effort/cost only from user-entered values, simulation never mutates the brief.
+- **I3 Silence Detector with Reference Decoder** — questions unanswered 3 days flagged; vague references become clarification questions, never Confirmed.
 
 ## Round 3 commitments (submitted in Round 2)
 1. **I1 Reply Parser with Diff** (Sujal Sharma) — parse client replies into old/new/evidence diffs; nothing auto-applied.
@@ -102,4 +107,4 @@ Round 2 updated PDF: https://drive.google.com/file/d/1ze8dWWCtLODIZmFoW98y0J9Rhv
 - `server/engine/` — parse, extract/classify, evidence verifier, contradictions, questions, gate, scope creep, definition-of-done, export
 - `api/index.js` + `vercel.json` — Vercel Function entry and routing
 - `public/` — dashboard UI (`index.html`, `app.js`, `styles.css`, `animations.js`, `waves.js`, `theme.js`, vendored GSAP/Lenis)
-- `tests/run.js` — 58 rule/acceptance checks (`npm test`)
+- `tests/run.js` — 61 rule/acceptance checks (`npm test`)

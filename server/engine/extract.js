@@ -210,7 +210,14 @@ function detectDeliverable(text){
   ];
   const found=[];
   for(const ty of types){
-    const m = findAllWhole(lower, ty.key)[0];
+    let m = findAllWhole(lower, ty.key)[0];
+    if(m && (ty.key==='app'||ty.key==='mobile app')){
+      const before=lower.slice(Math.max(0,m.index-30),m.index), after=lower.slice(m.end,m.end+20);
+      if(/\b(for|our|the|an?|about)\s*$/.test(before) && /^\s+(launch|company|store|icon|screenshots?|development)\b/.test(after)) m=null;
+      else if(/\bfor\s+(an?\s+|the\s+)?$/.test(before)) m=null;
+      if(/\b(mobile|web)\s*$/.test(before)) m=null;
+      if(/\b(like|similar to)\s+(that|this|the)\s*$/.test(before)) m=null;
+    }
     if(m){
       // avoid "app" matching inside "happy"? whole-word handles; but "mobile app"/"web app" prefer over "app"
       found.push({ ...ty, idx: m.index, len: m.end-m.index });
@@ -223,7 +230,7 @@ function detectDeliverable(text){
     if(picked.some(p => Math.abs(p.idx - f.idx) < 5 || (f.key==='app' && picked.some(p=>/app/.test(p.key) && p.key!=='app')))) continue;
     // skip generic 'app' if web app/mobile app found
     if(f.key==='app' && picked.some(p=>p.key==='web app'||p.key==='mobile app')) continue;
-    if((f.key==='website'||f.key==='web site'||f.key==='site') && picked.some(p=>['website','web site','site','ecommerce','e-commerce'].includes(p.key))) continue;
+    if((f.key==='website'||f.key==='web site'||f.key==='site') && picked.some(p=>['website','web site','site'].includes(p.key))) continue;
     picked.push(f);
   }
   return picked.map(p => ({ type:p.val, quote: exactQuote(text,p.idx,p.len), idx:p.idx, hedged: isHedgedNear(text,p.idx,p.len,5), negated: hasNegationNear(text,p.idx,p.len), existingAsset: isExistingAssetMention(text,p.idx,p.len) }));
@@ -237,11 +244,11 @@ function detectPages(text){
     const quote = exactQuote(text, m.index, m[0].length);
     // Hedge only if in same clause within 5 words of the number/pages phrase (never across sentence boundary).
     if(hasNegationNear(text, m.index, m[0].length)) continue;
-    const hedged = isHedgedNear(text, m.index, m[0].length, 5) || !!m[2];
+    const hedged = isHedgedNear(text, m.index, m[0].length, 5) || !!m[2] || parseInt(m[1],10)===0;
     results.push({ value: (m[2] ? m[1]+' or '+m[2] : m[1]) + ' ' + ( /screen/i.test(m[0]) ? (parseInt(m[1],10)===1?'screen':'screens') : (parseInt(m[1],10)===1?'page':'pages') ), quote, idx:m.index, hedged });
   }
   const KNOWN_PAGES = new Set(['home','about','menu','gallery','contact','services','pricing','blog','faq','testimonials','team','products','booking','appointments','courses','properties','plans']);
-  const PAGE_BAD_WORDS = new Set(['keep','same','simple','modern','attractive','fast','quickly','asap','premium','good','nice','best','clean','cool','minimal','soon','later','cheap','affordable','beautiful','stunning','responsive','easy']);
+  const PAGE_BAD_WORDS = new Set(['keep','same','simple','modern','attractive','fast','quickly','asap','premium','good','nice','best','clean','cool','minimal','soon','later','cheap','affordable','beautiful','stunning','responsive','easy','without','only','website','landing','need','want','nothing','else']);
   const isBadPageName = (name) => {
     const parts = String(name||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
     if(!parts.length || parts.length > 3) return true;
@@ -390,6 +397,7 @@ function budgetQualifier(text, idx, len){
   let m, best = null;
   while((m = re.exec(cl.text))){
     if(m.index > rel + len + 16) continue;
+    if(rel - (m.index + m[0].length) > 14) continue;
     if(!best || m.index < best.index) best = { kind:/\b(maximum|max|up to|not more than|no more than|at most|cap)\b/i.test(m[0]) ? 'cap' : 'approx', index:cl.start + m.index, word:m[0] };
   }
   return best;
@@ -398,12 +406,13 @@ function detectBudget(text){
   const out=[];
   const NUM = '\\d{1,3}(?:,\\d{3})*(?:\\.\\d+)?|\\d+(?:\\.\\d+)?';
   // Ranges first: 20-25k, 1.5-2 lakh, 50,000-60,000, between 50,000 and 60,000 (uncertain by definition)
-  const rangeRe=new RegExp(`\\b(?:between\\s+)?(${NUM})\\s*(?:[-–—]|to)\\s*(${NUM})\\s*(k|lakh|lakhs|crore)?\\b`,'ig');
+  const rangeRe=new RegExp(`\\b(?:between\\s+)?(${NUM})\\s*(k|lakh|lakhs|crore|hazar)?\\s*(?:[-–—]|to)\\s*(${NUM})\\s*(k|lakh|lakhs|crore|hazar)?\\b`,'ig');
   const betweenRe=new RegExp(`\\bbetween\\s+(${NUM})\\s+and\\s+(${NUM})\\s*(k|lakh|lakhs|crore)?\\b`,'ig');
   let rm;
   for(const re of [rangeRe, betweenRe]){
     while((rm=re.exec(text))){
       const ctx=text.slice(Math.max(0,rm.index-50), rm.index+rm[0].length+25);
+      if(/^\d{4}-\d{1,2}/.test(rm[0])) continue;
       if(!/budget|rs|inr|₹|lakh|\bk\b|\$|usd|eur|gbp/i.test(ctx)) continue;
       const q = budgetQualifier(text, rm.index, rm[0].length);
       let val = rm[0].trim(), idx = rm.index;
@@ -412,7 +421,7 @@ function detectBudget(text){
     }
   }
   // Indian units: 1.5 lakh, 2 crore (with budget context or currency-ish context)
-  const lakhRe=/(?<![\d.])(\d+(?:\.\d+)?)\s*(lakh|lakhs|crore|crores)\b/ig;
+  const lakhRe=/(?<![\d.])(\d+(?:\.\d+)?)\s*(lakh|lakhs|crore|crores|hazar|hazaar|thousand)\b/ig;
   while((rm=lakhRe.exec(text))){
     if(out.some(o=>Math.abs(o.idx-rm.index)<12)) continue;
     const ctx=text.slice(Math.max(0,rm.index-50), rm.index+rm[0].length+30);
@@ -521,14 +530,14 @@ function detectDeadline(text){
     const re=new RegExp(p.re.source,p.re.flags);
     let m;
     while((m=re.exec(text))){
-      const val = m[0].trim();
+      let val = m[0].trim().replace(/\s+budget\s+[\d,]+.*$/i,'').replace(/\s+budget\s*$/i,'');
       const quote = exactQuote(text,m.index,m[0].length);
       // classify: "next month" has value but not specific date => Unclear per rules
       let kind = p.kind;
       // specific calendar date / duration in N days/weeks is explicit
       if(/\b\d{1,2}\b/.test(val) && /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(val)) kind='explicit';
-      if(/\bin\s+\d+\s+(day|days|week|weeks|month|months)\b/i.test(val)) kind='explicit';
-      if(/\bwithin\s+\d+\s+(day|days|week|weeks|month|months)\b/i.test(val)) kind='explicit';
+      if(/\bin\s+\d+\s+(day|days|week|weeks|month|months)\b/i.test(val)) kind='vague';
+      if(/\bwithin\s+\d+\s+(day|days|week|weeks|month|months)\b/i.test(val)) kind='vague';
       if(/\b(asap|soon|urgent|whenever possible|when you can)\b/i.test(val)) kind='vague';
       if(/\bnext\s+(week|month|quarter|year)\b/i.test(val)) kind='vague';
       if(/\d+\s*[-\u2013]\s*\d+\s+(day|days|week|weeks|month|months)\b/i.test(val)) kind='vague';
@@ -693,12 +702,18 @@ function projectAt(projectStarts, idx){
 }
 function deadlineUncertainty(value){
   const v=String(value||'');
+  if(/\b(not decided|undecided|to be decided|not fixed|tbd)\b/i.test(v)) return 'Deadline not decided yet — confirm an exact calendar date.';
   if(/\b(yesterday|last week|last month)\b/i.test(v)) return 'Deadline wording refers to the past — confirm a real future date.';
   if(/\b\d{1,2}\s*[-\u2013]\s*\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v)) return 'Deadline given as a date range — confirm the exact date.';
   if(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[- ]first|thirtieth|thirty[- ]first)\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v) && !/\d{4}/.test(v)) return 'Word-form date without a year — confirm the exact calendar date.';
   if(/\b(maybe|perhaps|probably|approx|around|roughly|tentative|or)\b/i.test(v) && !/^\s*(deadline|due)\s*(is|:)?\s*\d/i.test(v)) return 'Deadline wording is uncertain (maybe/around/or) — exact date needed.';
   const fest=v.match(/\b(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi|makar\s+sankranti|sankranti|lohri|baisakhi|rakhi|janmashtami|karwa chauth)\b/i);
   if(fest) return `Festival deadline "${fest[0]}" needs an exact calendar date.`;
+  const iso=v.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+  if(iso){ const y=+iso[1],mo=+iso[2],d=+iso[3]; const dt=new Date(y,mo-1,d);
+    if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d) return `Date "${iso[0]}" does not exist — confirm a real calendar date.`;
+    if(dt < new Date(new Date().toDateString())) return `Date "${iso[0]}" is in the past — confirm a new deadline.`; }
+  if(/\b(tomorrow|day after tomorrow|in \d+ (days?|weeks?|months?)|within \d+ (days?|weeks?|months?))\b/i.test(v)) return 'Relative deadline — confirm an exact calendar date (YYYY-MM-DD).';
   const num=v.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/);
   if(num){
     const a=+num[1], b=+num[2]; let y=+num[3]; if(y<100) y+=2000;
@@ -713,7 +728,8 @@ function deadlineUncertainty(value){
     let day,mon,year;
     if(/^\d/.test(named[1])){ day=+named[1]; mon=months[named[2].slice(0,3).toLowerCase()]; year=+named[3]; }
     else { mon=months[named[1].slice(0,3).toLowerCase()]; day=+named[2]; year=+named[3]; }
-    if(new Date(year,mon,day) < new Date(new Date().toDateString())) return `Date "${named[0]}" is in the past — confirm a new deadline.`;
+    const dt=new Date(year,mon,day); if(dt.getMonth()!==mon||dt.getDate()!==day) return `Date "${named[0]}" does not exist — confirm a real calendar date.`;
+    if(dt < new Date(new Date().toDateString())) return `Date "${named[0]}" is in the past — confirm a new deadline.`;
   }
   // Month-only or weekday-only is not an exact date
   if(/\b(deadline|due|launch|deliver\w*|by|before)\b[^.!?]*\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\b/i.test(v)

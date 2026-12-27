@@ -12,9 +12,11 @@ const VAGUE_REF_PATTERNS = [
   /\bcopy\s+(?:that|this|the previous|the old)\s+(?:design|site|website|app|page)\b/gi,
   /\b(?:add|include)\s+features?\s+like\s+(?:the\s+)?(?:previous|last|old|that|this)\s+(?:website|site|app|one|version)\b/gi,
   /\bmake it\s+similar\s+to\s+the\s+reference\b/gi,
+  /\b(?:similar to|like)\s+(?:the\s+)?reference\b/gi,
   /\buse\s+the\s+same\s+(?:design|layout|style|look|features?)\b(?=\s*[.!?\n]|\s*$)/gi
 ];
-const SPECIFIC_SIGNAL = /(https?:\/\/|www\.|\.[a-z]{2,}(?:\/|\b)|["'][^"']+["']|\b(?:attached|in the attachment|brand guide|style guide|design spec|specification|figma|screenshot|mockup|wireframe|document|pdf|link|url)\b|\b(?:as|to|from|like)\s+(?:the\s+)?(?!that\b|this\b|the\b|previous\b|last\b|earlier\b|old\b|same\b|similar\b|my\b|our\b|your\b|their\b|it\b|one\b|before\b)[A-Z][A-Za-z0-9-]+|\b(?:home ?page|contact page|about page|header|footer|navbar|checkout page|pricing page)\b)/i;
+const SPECIFIC_SIGNAL = /(https?:\/\/|www\.|\.[a-z]{2,}(?:\/|\b)|["'][^"']+["']|\b(?:attached|in the attachment|brand guide|style guide|design spec|specification|figma|screenshot|mockup|wireframe|document|pdf|link|url)\b|\b(?:home ?page|contact page|about page|header|footer|navbar|checkout page|pricing page)\b)/i;
+const PROPER_NOUN_SIGNAL = /\b(?:as|to|from|like)\s+(?:the\s+)?(?!that\b|this\b|the\b|previous\b|last\b|earlier\b|old\b|same\b|similar\b|my\b|our\b|your\b|their\b|it\b|one\b|before\b|reference\b)[A-Z][A-Za-z0-9-]+/;
 const NEGATED_COMPARISON = /\bnot\s+(?:like|similar to|the same as)\b/i;
 
 function normQ(s) {
@@ -47,7 +49,10 @@ function splitSentences(text) {
   return out;
 }
 function isSpecificReference(sentence) {
-  return SPECIFIC_SIGNAL.test(String(sentence || ''));
+  const s = String(sentence || '');
+  // Sentence-initial capital is not a proper noun; strip first word before checking.
+  const stripped = s.replace(/^\s*[A-Z][a-z]+\b/, '');
+  return SPECIFIC_SIGNAL.test(stripped) || PROPER_NOUN_SIGNAL.test(stripped);
 }
 function matchVaguePhrase(sentence) {
   const s = String(sentence || '');
@@ -133,6 +138,7 @@ function downgradeVagueReferenceItems(items, sourceText) {
   let changed = 0;
   for (const it of items) {
     if (!it || it.status !== 'Confirmed') continue;
+    if (['budget','date','pages','responsibility','done_criteria','deliverable'].includes(it.category)) continue;
     const value = String(it.value || '');
     const quote = String((it.evidence && it.evidence.quote) || '');
     if (hasVagueReference(value) || hasVagueReference(quote)) {
