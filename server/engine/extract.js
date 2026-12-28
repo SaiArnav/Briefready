@@ -309,6 +309,7 @@ const FEATURE_DEFS = [
   {key:'online payment', label:'Online payments', category:'feature'},
   {key:'payments', label:'Payments', category:'feature'},
   {key:'payment', label:'Payment', category:'feature'},
+  {key:'book session', label:'Booking', category:'feature'},
   {key:'book appointment', label:'Booking', category:'feature'},
   {key:'book online', label:'Booking', category:'feature'},
   {key:'book slots', label:'Booking', category:'feature'},
