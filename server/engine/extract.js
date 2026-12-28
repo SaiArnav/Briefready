@@ -314,6 +314,8 @@ const FEATURE_DEFS = [
   {key:'order form', label:'Order form', category:'feature'},
   {key:'admission form', label:'Admission form', category:'feature'},
   {key:'delivery area', label:'Delivery area', category:'feature'},
+  {key:'delivery only in', label:'Delivery area', category:'feature'},
+  {key:'delivery in', label:'Delivery area', category:'feature'},
   {key:'book appointments', label:'Booking', category:'feature'},
   {key:'appointment booking', label:'Booking', category:'feature'},
   {key:'appointments', label:'Booking', category:'feature'},
@@ -532,6 +534,7 @@ function detectDeadline(text){
     {re:/\b(tomorrow|day after tomorrow)\b/ig, kind:'vague'},
     {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
     {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
+    {re:/\b(?:before|by)\s+(?:the\s+)?(wedding season|festive season|summer|winter|monsoon|season)(?:\s+starts?)?\b/ig, kind:'vague'},
     {re:/\b(?:by|before|on|launch on)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/ig, kind:'vague'},
     {re:/\b(?:launch|deadline|ready|by|before|on)\s+(?:on\s+)?(akshaya tritiya|ugadi|gudi padwa|ram navami|mahashivratri|bakrid|muharram|guru nanak jayanti|buddha purnima|rath yatra|teej|chhath|bhai dooj|dhanteras)\b/ig, kind:'vague'},
     {re:/\b(?:by|before)\s+(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi|lohri|baisakhi|rakhi|janmashtami|karwa chauth)\b/ig, kind:'vague'},
@@ -825,6 +828,10 @@ function extractAndClassify(sourceText){
     }));
   }
 
+  if(!dels.length && /\b(opening|starting|launching)\s+(?:a|an|our|my)\s+[^.!?,;]{0,40}\b(clinic|shop|store|salon|gym|restaurant|bakery|cafe|school|coaching)\b/i.test(text) && /\b(book|booking|appointment|order|menu|website|online)\b/i.test(text)){
+    const m=text.match(/\b(opening|starting|launching)\s+(?:a|an|our|my)\s+[^.!?,;]{0,40}/i);
+    pushUnique(items, makeItem({category:'deliverable',label:'Deliverable',value:'Website (to confirm)',status:'Unclear',reason:'Business opening with online need mentioned, but deliverable not stated explicitly — confirm website/app.',quote:m[0],sourceText:text,idx:m.index}));
+  }
   // Pages/screens
   const pages = detectPages(text);
   for(const p of pages){

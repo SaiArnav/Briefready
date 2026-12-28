@@ -752,5 +752,13 @@ total++; pass += test('R3 I3 + false positives: reference flagged, app-launch no
   assert(!r.items.some(i=>i.value==='App'), 'no false App deliverable');
 });
 
+total++; pass += test('Clinic opening deliverable Unclear, delivery area, season deadline', () => {
+  const a = analyze('Opening a dental clinic, patients book slots online', {role:'freelancer',domain:'general'});
+  assert(a.items.some(i=>i.category==='deliverable' && i.status==='Unclear'), 'clinic deliverable unclear');
+  const b = analyze('Cake website, delivery only in Kukatpally, budget 15000', {role:'freelancer',domain:'general'});
+  assert(b.items.some(i=>i.label==='Delivery area' && i.status==='Confirmed'), 'delivery area confirmed');
+  const c = analyze('Website before wedding season starts, budget 50000', {role:'freelancer',domain:'general'});
+  assert(c.items.some(i=>i.category==='date' && i.status==='Unclear'), 'season deadline unclear');
+});
 console.log(`\n${pass}/${total} tests passed`);
 process.exit(pass===total ? 0 : 1);

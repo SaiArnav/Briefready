@@ -965,6 +965,10 @@
       const r = await apiFetch(`/api/brief/${state.briefId}/dependencies`);
       const data = await r.json();
       if (data.ok && depLoadedFor === state.briefId) depMap = data.dependencyMap || emptyDepMap();
+      if (depLoadedFor === state.briefId && !depMap.tasks.length && state.result) {
+        const dels = (state.result.items||[]).filter(i=>i.category==='deliverable' && i.status!=='Missing');
+        depMap.tasks = (dels.length?dels:[{value:'Project delivery'}]).map((d,i)=>({id:'tsk_default_'+i,label:d.value||'Project delivery',kind:'task',declaredStatus:null,statusSource:null,dueDate:null,itemId:d.id||null,owner:null,ownerSource:null,effortHours:null,cost:null,deadlineLinked:true}));
+      }
     } catch {}
     if (depLoadedFor === state.briefId) renderDependencyMap();
   }
@@ -972,7 +976,7 @@
     if (state.briefId && depLoadedFor !== state.briefId) { loadDependencyMap(); return; }
     const brief = state.result || {};
     const baseline = (brief.items || []).find(i => i.category === 'date' || /deadline|launch|due date/i.test(i.label || ''));
-    const orig = baseline ? `${baseline.label}: ${baseline.value || 'Not specified'} (${baseline.status || 'unknown'})` : 'Not specified';
+    const orig = baseline ? `${baseline.label}: ${baseline.value || 'Not specified'} (${/not decided|undecided|to be decided/i.test(baseline.value||'') ? 'Unclear' : (baseline.status || 'unknown')})` : 'Not specified';
     $('depBaseline').innerHTML = `<strong>Recorded project deadline:</strong> ${escapeHtml(orig)} · <strong>Baseline Snapshot:</strong> ${brief.status === 'approved' ? 'Approved — dependency edits and simulations never modify it.' : 'Not approved yet.'}`;
     $('btnSaveDepends').disabled = !state.briefId;
     $('btnSimulate').disabled = !state.briefId;
@@ -1135,6 +1139,7 @@
     const parts = [];
     if (!briefIdMatches()) { $('silenceResult').innerHTML = ''; return; }
     if (!rep) {
+      if (state.briefId && silenceLoadedFor !== state.briefId) { loadSilenceReport(); $('silenceResult').innerHTML = '<div class="muted small">Loading silence report…</div>'; return; }
       $('silenceResult').innerHTML = '<div class="muted small">No silence report yet. Click Refresh to evaluate unanswered questions.</div>';
       return;
     }
