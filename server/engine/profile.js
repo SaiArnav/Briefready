@@ -278,7 +278,9 @@ function giveUsGuide(domain){
     {label:'Phone number', key:'phone', insert:'Phone: '},
     {label:'Social media links', key:'social', insert:'Social links: '},
     {label:'Logo ready?', key:'logo', insert:'Logo: (ready / need help)\n'},
-    {label:'Photos ready?', key:'photos', insert:'Photos: (ready / need help)\n'}
+    {label:'Photos ready?', key:'photos', insert:'Photos: (ready / need help)\n'},
+    {label:'Booking needed?', key:'booking', insert:'Booking needed: (yes/no)\n'},
+    {label:'Menu / prices', key:'menu', insert:'Menu and prices: '}
   ];
   const byDomain = {
     restaurant: [{label:'Reservation/booking needed?', key:'booking', insert:'Booking needed: (yes/no)\n'}, {label:'Menu items and prices', key:'menu', insert:'Menu and prices: '}],
