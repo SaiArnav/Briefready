@@ -94,7 +94,7 @@ function isExistingAssetMention(text, idx, len){
   const afterNoun = after.split(/[,;]|\band\b/i)[0].slice(0, 30);
   if(/\b(will provide|can provide|need|want|create|design|make a new|build a new|new)\b/.test(afterNoun)) return false;
   const cueBefore = /\b(already have|we have|i have|have (?:a|an|our|the)|existing|current|already (?:ready|provided|supplied|attached|done)|provided|supplied|attached)\b/i.test(before);
-  const cueAfter = /\b(is|are)?\s*(already\s+)?(ready|provided|supplied|attached|final|done|existing)\b/i.test(afterNoun);
+  const cueAfter = /\b(already\s+(ready|provided|supplied|attached|final|done|existing)|is\s+(ready|final|done|existing)|provided|supplied|attached)\b/i.test(afterNoun);
   return (cueBefore && wordsBetween(before.slice(-45)) <= 8) || (cueAfter && wordsBetween(afterNoun) <= 6);
 }
 
@@ -559,6 +559,7 @@ function detectDeadline(text){
       if(/\d+\s*[-\u2013]\s*\d+\s+(day|days|week|weeks|month|months)\b/i.test(val)) kind='vague';
       if(/\b(festival|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra)\b/i.test(val) && !/\b\d{1,2}(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(val)) kind='vague';
       if(/\b\d+(?:\.\d+)?\s*(km|kms|miles|mi)\b/i.test(val)) continue;
+      if(/^delivery\b/i.test(val)) continue;
       out.push({ value: val, quote, idx:m.index, kind });
     }
   }
@@ -828,7 +829,7 @@ function extractAndClassify(sourceText){
     }));
   }
 
-  if(!dels.length && /\b(opening|starting|launching)\s+(?:a|an|our|my)\s+[^.!?,;]{0,40}\b(clinic|shop|store|salon|gym|restaurant|bakery|cafe|school|coaching)\b/i.test(text) && /\b(book|booking|appointment|order|menu|website|online)\b/i.test(text)){
+  if(!dels.length && /\b(opening|starting|launching)\s+(?:a|an|our|my)\s+[^.!?,;]{0,40}\b(clinic|shop|store|salon|gym|restaurant|bakery|cafe|school|coaching|centre|center|institute|studio)\b/i.test(text) && /\b(book|booking|appointment|order|menu|website|online|admission|fees|form|gallery)\b/i.test(text)){
     const m=text.match(/\b(opening|starting|launching)\s+(?:a|an|our|my)\s+[^.!?,;]{0,40}/i);
     pushUnique(items, makeItem({category:'deliverable',label:'Deliverable',value:'Website (to confirm)',status:'Unclear',reason:'Business opening with online need mentioned, but deliverable not stated explicitly — confirm website/app.',quote:m[0],sourceText:text,idx:m.index}));
   }
