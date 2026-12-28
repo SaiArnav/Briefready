@@ -309,6 +309,8 @@ const FEATURE_DEFS = [
   {key:'online payment', label:'Online payments', category:'feature'},
   {key:'payments', label:'Payments', category:'feature'},
   {key:'payment', label:'Payment', category:'feature'},
+  {key:'book appointment', label:'Booking', category:'feature'},
+  {key:'book online', label:'Booking', category:'feature'},
   {key:'book slots', label:'Booking', category:'feature'},
   {key:'slot booking', label:'Booking', category:'feature'},
   {key:'order form', label:'Order form', category:'feature'},
@@ -721,6 +723,7 @@ function projectAt(projectStarts, idx){
 }
 function deadlineUncertainty(value){
   const v=String(value||'');
+  if(/\b(wedding season|festive season|summer|winter|monsoon|season)\b/i.test(v)) return 'Season timing needs an exact calendar date.';
   if(/\b(not decided|undecided|to be decided|not fixed|tbd)\b/i.test(v)) return 'Deadline not decided yet — confirm an exact calendar date.';
   if(/\b(yesterday|last week|last month)\b/i.test(v)) return 'Deadline wording refers to the past — confirm a real future date.';
   if(/\b\d{1,2}\s*[-\u2013]\s*\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v)) return 'Deadline given as a date range — confirm the exact date.';
