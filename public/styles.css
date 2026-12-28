@@ -716,3 +716,8 @@ html[data-theme="dark"] .q-pri{color:#e8b34b}
 /* Header must never be hidden by entrance animations (mobile light mode) */
 .topbar,.topbar *{opacity:1 !important;visibility:visible !important}
 .topbar{background:#17211c !important;color:#f7f1e3 !important}
+html[data-theme="dark"] .source-preview{background:#121a15;color:#f2ead6;border-color:#46534a}
+html[data-theme="dark"] .source-preview mark{color:#17211c}
+html[data-theme="dark"] .source-preview .mark-Confirmed{background:#2e9e5b;color:#0c120e}
+html[data-theme="dark"] .source-preview .mark-Unclear{background:#ffe58a;color:#17211c}
+html[data-theme="dark"] .source-preview .mark-Missing{background:#f0927f;color:#17211c}
