@@ -200,6 +200,7 @@ function detectDeliverable(text){
     {key:'mobile app', label:'Deliverable', val:'Mobile app'},
     {key:'app', label:'Deliverable', val:'App'},
     {key:'landing page', label:'Deliverable', val:'Landing page'},
+    {key:'portfolio', label:'Deliverable', val:'Portfolio website'},
     {key:'logo', label:'Deliverable', val:'Logo'},
     {key:'branding', label:'Deliverable', val:'Branding'},
     {key:'ecommerce', label:'Deliverable', val:'E-commerce site'},
@@ -308,6 +309,11 @@ const FEATURE_DEFS = [
   {key:'online payment', label:'Online payments', category:'feature'},
   {key:'payments', label:'Payments', category:'feature'},
   {key:'payment', label:'Payment', category:'feature'},
+  {key:'book slots', label:'Booking', category:'feature'},
+  {key:'slot booking', label:'Booking', category:'feature'},
+  {key:'order form', label:'Order form', category:'feature'},
+  {key:'admission form', label:'Admission form', category:'feature'},
+  {key:'delivery area', label:'Delivery area', category:'feature'},
   {key:'book appointments', label:'Booking', category:'feature'},
   {key:'appointment booking', label:'Booking', category:'feature'},
   {key:'appointments', label:'Booking', category:'feature'},
@@ -526,6 +532,8 @@ function detectDeadline(text){
     {re:/\b(tomorrow|day after tomorrow)\b/ig, kind:'vague'},
     {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
     {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
+    {re:/\b(?:by|before|on|launch on)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/ig, kind:'vague'},
+    {re:/\b(?:launch|deadline|ready|by|before|on)\s+(?:on\s+)?(akshaya tritiya|ugadi|gudi padwa|ram navami|mahashivratri|bakrid|muharram|guru nanak jayanti|buddha purnima|rath yatra|teej|chhath|bhai dooj|dhanteras)\b/ig, kind:'vague'},
     {re:/\b(?:by|before)\s+(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi|lohri|baisakhi|rakhi|janmashtami|karwa chauth)\b/ig, kind:'vague'},
     {re:/\b(?:by|before|pehle|pahle|se pehle|ke pehle)\s+(?:makar\s+)?sankranti\b|\b(?:makar\s+)?sankranti\s+(?:tak|till|until|by|pehle|pahle)\b/ig, kind:'vague'},
     {re:/\b(?:agle|agla)\s+(?:month|mahina|mahine|week|hafte|year|saal)\b|\bthis\s+(?:mahina|mahine|hafte)\b/ig, kind:'vague'},
@@ -566,7 +574,9 @@ function detectContentResponsibility(text){
   const patterns = [
     {re:/\b((?:we|i|client|you|developer|designer|team|they)\s+(?:will|can|shall)?\s*(?:provide|supply|give|handle|write|create|do|take|decide)\s+(?:all\s+|the\s+)?(?:content|copy|images|photos|text|logo|prices?))\b/ig, who:'stated'},
     {re:/\b(content|copy|images|photos)\s+(?:will be\s+)?(?:provided|supplied|handled)\s+by\s+([a-zA-Z ]{2,30})\b/ig, who:'stated'},
-    {re:/\b(?:need help with|you will handle|please handle|handle the)\s+(?:the\s+)?(content|copy|images|photos)\b/ig, who:'stated'}
+    {re:/\b(?:need help with|you will handle|please handle|handle the)\s+(?:the\s+)?(content|copy|images|photos)\b/ig, who:'stated'},
+    {re:/\b((?:photos|images|content|logo)\s+we have|we have\s+(?:the\s+)?(?:photos|images|content|logo))\b/ig, who:'stated'},
+    {re:/\b((?:he|she|they|client|we|i)\s+will provide\s+(?:\d+\s+)?(?:edited\s+)?(?:photos|images|content))\b/ig, who:'stated'}
   ];
   for(const p of patterns){
     const re=new RegExp(p.re.source,p.re.flags); let m;
@@ -712,7 +722,7 @@ function deadlineUncertainty(value){
   if(/\b\d{1,2}\s*[-\u2013]\s*\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v)) return 'Deadline given as a date range — confirm the exact date.';
   if(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[- ]first|thirtieth|thirty[- ]first)\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v) && !/\d{4}/.test(v)) return 'Word-form date without a year — confirm the exact calendar date.';
   if(/\b(maybe|perhaps|probably|approx|around|roughly|tentative|or)\b/i.test(v) && !/^\s*(deadline|due)\s*(is|:)?\s*\d/i.test(v)) return 'Deadline wording is uncertain (maybe/around/or) — exact date needed.';
-  const fest=v.match(/\b(diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi|makar\s+sankranti|sankranti|lohri|baisakhi|rakhi|janmashtami|karwa chauth)\b/i);
+  const fest=v.match(/\b(akshaya tritiya|ugadi|gudi padwa|ram navami|mahashivratri|diwali|deepavali|eid|ramzan|ramadan|christmas|new year|pongal|onam|holi|navratri|dussehra|ganesh chaturthi|makar\s+sankranti|sankranti|lohri|baisakhi|rakhi|janmashtami|karwa chauth)\b/i);
   if(fest) return `Festival deadline "${fest[0]}" needs an exact calendar date.`;
   const iso=v.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
   if(iso){ const y=+iso[1],mo=+iso[2],d=+iso[3]; const dt=new Date(y,mo-1,d);
@@ -753,7 +763,7 @@ function deadlineUncertainty(value){
 }
 function detectApproval(text){
   const out=[];
-  const re=/\b((?:my\s+)?(?:wife|husband|partner|boss|manager|client|father|mother|brother|sister|team|i|we|he|she|they)(?:\s+\w+)?\s+(?:will\s+)?(?:approve|approves|sign off|sign-off|finali[sz]e)[^.!?,;]{0,40})/ig;
+  const re=/\b((?:my\s+)?(?:wife|husband|partner|boss|manager|client|father|mother|brother|sister|team|i|we|he|she|they)(?:\s+\w+)?\s+(?:will\s+)?(?:approve|approves|handle approvals?|sign off|sign-off|finali[sz]e)[^.!?,;]{0,40})/ig;
   let m; while((m=re.exec(text))){ out.push({value:m[0].trim(), quote:exactQuote(text,m.index,m[0].length), idx:m.index}); }
   return out;
 }
