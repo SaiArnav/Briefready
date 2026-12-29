@@ -967,7 +967,7 @@
       if (data.ok && depLoadedFor === state.briefId) depMap = data.dependencyMap || emptyDepMap();
       if (depLoadedFor === state.briefId && !depMap.tasks.length && state.result) {
         const dels = (state.result.items||[]).filter(i=>i.category==='deliverable' && i.status!=='Missing');
-        depMap.tasks = (dels.length?dels:[{value:'Project delivery'}]).map((d,i)=>({id:'tsk_default_'+i,label:d.value||'Project delivery',kind:'task',declaredStatus:null,statusSource:null,dueDate:null,itemId:d.id||null,owner:null,ownerSource:null,effortHours:null,cost:null,deadlineLinked:true}));
+        depMap.tasks = (dels.length?dels:[{value:'Project delivery'}]).map((d,i)=>({id:'tsk_default_'+i,label:d.value||'Project delivery',kind:'task',declaredStatus:'pending',statusSource:'default',dueDate:null,itemId:d.id||null,owner:null,ownerSource:null,effortHours:null,cost:null,deadlineLinked:true}));
       }
     } catch {}
     if (depLoadedFor === state.briefId) renderDependencyMap();
@@ -1023,6 +1023,7 @@
   }
   function renderDepSimulation(sim){
     const el = $('depSimResult');
+    if(sim.error){el.innerHTML='<div class="dep-warnings">'+escapeHtml(sim.error)+'</div>';return;}
     const parts = [];
     parts.push(`<div class="dep-banner">${escapeHtml(sim.simulatedBanner)}</div>`);
     parts.push(`<div class="dep-sim-head"><strong>Original deadline:</strong> ${escapeHtml(sim.originalDeadline.value)} (${escapeHtml(sim.originalDeadline.status)}) · <strong>Proposed deadline:</strong> ${escapeHtml(sim.proposedDeadline)} (${escapeHtml(sim.direction)}) · <strong>Snapshot digest:</strong> ${escapeHtml(sim.snapshotDigest)}</div>`);

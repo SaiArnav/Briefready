@@ -33,7 +33,7 @@ function deadlineItemOf(brief) {
     itemId: chosen.id,
     label: chosen.label,
     value: value && value !== 'To Be Confirmed' ? value : NOT_SPECIFIED,
-    status: chosen.status || 'unknown',
+    status: /not decided|undecided|to be decided/i.test(value) ? 'Unclear' : (chosen.status || 'unknown'),
     iso: m ? m[1] : null,
     evidenceQuote: (chosen.evidence && chosen.evidence.quote) || ''
   };
@@ -293,8 +293,10 @@ function simulateDeadline(brief, inputMap, proposedRaw) {
   const proposedText = cleanStr(proposedRaw, 100) || NOT_SPECIFIED;
   const proposedIso = isValidIsoDate(proposedText) ? proposedText : null;
   const originalIso = original ? original.iso : null;
+  if(!proposedIso) return {simulated:false,error:'Enter a valid proposed deadline date (YYYY-MM-DD).',affected:[],unknownImpact:[],knownNotAffected:[],originalDeadline:original||{value:NOT_SPECIFIED,status:NOT_SPECIFIED},proposedDeadline:proposedText,snapshotDigest:snapshotDigest(brief),dataQuality:{cycles:graph.cycles,warnings:map.warnings}};
   let direction = 'unknown';
   if (originalIso && proposedIso) direction = proposedIso < originalIso ? 'earlier' : (proposedIso > originalIso ? 'later' : 'same');
+  if(direction==='same') return {simulated:false,error:'Proposed deadline is the same as the original — nothing to simulate.',affected:[],unknownImpact:[],knownNotAffected:[],originalDeadline:original,proposedDeadline:proposedText,snapshotDigest:snapshotDigest(brief),dataQuality:{cycles:graph.cycles,warnings:map.warnings}};
   const openDeadlineContradictions = (brief && brief.contradictions || []).filter(c => c && c.type === 'deadline' && (!c.status || c.status === 'Unresolved'));
 
   const explicitLinks = map.tasks.filter(t => t.deadlineLinked || (t.dueDate && ((originalIso && t.dueDate === originalIso) || (proposedIso && t.dueDate === proposedIso))));
@@ -330,7 +332,11 @@ function simulateDeadline(brief, inputMap, proposedRaw) {
       continue;
     }
     if (node.status === 'unknown') {
-      unknownImpact.push({ ...base, reason: 'Status, dependency, or blocker is not specified; impact cannot be determined.' });
+      // No status recorded: still list as affected, status not specified.
+      const chain = buildChain(node.id, graph, map);
+      affected.push({ ...base, status:'not specified', chain,
+        explanation: `${node.label} — status: not specified; owner: ${t.owner||'not specified'}. Original deadline: ${original ? original.value+' ('+original.status+')' : NOT_SPECIFIED}. Proposed: ${proposedText} (SIMULATED ONLY). Effort/cost: ${base.effortCostText}.`,
+        contributingBlockers: [] });
       continue;
     }
     const chain = buildChain(node.id, graph, map);

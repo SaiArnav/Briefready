@@ -1,4 +1,5 @@
 const assert = require('assert');
+const { simulateDeadline } = require('../server/engine/dependencies');
 const { analyze, detectScopeCreep, snapshotFromBrief, applyPricesAndGate } = require('../server/engine/index');
 const { findEvidence } = require('../server/engine/evidence');
 const { buildProfileQuestions, mergeProfileQuestions, buildChecklist, buildGiveUs, buildBenefits } = require('../server/engine/profile');
@@ -782,6 +783,16 @@ total++; pass += test('Ke aas paas budget, hum denge content, no hurry, checklis
   assert(full.items.filter(i=>i.category==='deliverable').length===1,'single deliverable');
   const starter=analyze('Domain name: \nBusiness address: \nPhone: ',{role:'freelancer',domain:'general'});
   assert(starter.profile.giveUs.every(g=>!g.present),'starter labels tick nothing');
+});
+total++; pass += test('I2 spec: default pending affected, completed excluded, invalid/same error, no invented cost', () => {
+  const brief={items:[{id:'d1',category:'date',label:'Deadline',value:'deadline not decided',status:'Confirmed'}],approvedSnapshot:{x:1}};
+  const map={tasks:[{id:'tsk_default_0',label:'Website',declaredStatus:'pending',deadlineLinked:true},{id:'tsk_done1',label:'Done',declaredStatus:'completed',deadlineLinked:true},{id:'tsk_none1',label:'No status',deadlineLinked:true}],dependencies:[],blockers:[]};
+  const sim=simulateDeadline(brief,map,'2027-02-01');
+  assert(sim.affected.length===2,'affected '+sim.affected.length);
+  assert(sim.originalDeadline.status==='Unclear','not decided unclear');
+  assert(sim.affected.every(a=>/Unavailable/.test(a.effortCostText)),'no invented');
+  assert(simulateDeadline(brief,map,'').error,'empty error');
+  assert(simulateDeadline(brief,map,'bad').error,'invalid error');
 });
 console.log(`\n${pass}/${total} tests passed`);
 process.exit(pass===total ? 0 : 1);
