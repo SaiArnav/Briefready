@@ -3,9 +3,9 @@
 BriefReady turns a vague client request into a clear, evidence-linked brief before quoting. It labels each point as **Confirmed**, **Unclear**, or **Missing**, links claims to source quotes (verified by code), flags contradictions, generates clarification questions, and blocks quoting until key rules pass.
 
 **Live product:** https://briefready-clarity.vercel.app — demo login for judges: `demo@briefready.app` / `demo1234` (each demo login is an isolated sandbox), or create a profile with any email.
-**Team:** Quantum Crew (Vardhaman College of Engineering, 2nd year) — CodeWarriors India 2026 (BuildX), Full-Stack Product Engineering track, Round 2 (The Build).
+**Team:** Quantum Crew (Vardhaman College of Engineering, 2nd year) — CodeWarriors India 2026 (BuildX), Full-Stack Product Engineering track, Round 3 (The Final Product).
 
-## What this build includes (Round 2)
+## What this build includes (Round 3 Final: 10 committed + 2 stretch + 3 improvements)
 - **A1 Multi-Format Input**: paste text + upload `.txt`, `.pdf`, `.docx` (max 10 MB / 30 pages) with specific errors for empty/unsupported/oversize/locked/scanned/corrupted files.
 - **A2 Requirement Extraction** (rule-based): deliverables, pages/screens, features, content, constraints, dates, budgets, responsibilities, done criteria.
 - **A3 Smart Classification**: Confirmed / Unclear / Missing with downgrade tie-break; unknowns shown as “To Be Confirmed”.
@@ -90,9 +90,14 @@ Method: 5 hand-labelled sample client requests (bakery, restaurant, clinic, port
 
 Note: this recall is on a team-written set and the engine was tuned on its one initial miss (clinic booking), so it is not held-out accuracy. The rule-based engine can still miss unusual phrasing outside these samples; the Evidence Verifier and human approval step are the safeguards.
 
-Round 2 updated PDF: https://drive.google.com/file/d/1ze8dWWCtLODIZmFoW98y0J9Rhvt1SFi2/view?usp=drivesdk
+Round 3 final PDF: https://drive.google.com/file/d/10MvgHqmiQwsqsQcocB60BAMvVbVPDAwO/view?usp=drivesdk
 
-## Round 3 improvements (implemented, acceptance-tested locally)
+## Round 3 final notes
+- First load after inactivity may take up to a minute (cold start); please wait rather than reloading repeatedly. Subsequent loads are fast.
+- Held-out casual/Hinglish set: 15 fresh sentences written before pattern checks; 13/15 had misses or wrong status before fix, 0 after. Labelled recall above is team-written/tuned, not held-out. Formal external user testing was not completed.
+- AI disclosure: AI tools assisted drafting, review and code; the team reviewed and tested the output. No external AI model runs in the product.
+
+## Round 3 improvements (implemented, acceptance-tested)
 - **I1 Reply Parser with Diff** — 3 answers produce 3 pending proposals, each individually approvable/rejectable, nothing auto-applied.
 - **I2 Dependency Mapper with What-If** — deadline simulation lists affected tasks, effort/cost only from user-entered values, simulation never mutates the brief.
 - **I3 Silence Detector with Reference Decoder** — questions unanswered 3 days flagged; vague references become clarification questions, never Confirmed.
