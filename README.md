@@ -58,7 +58,7 @@ Open http://localhost:3000
 - Uncertain numbers (maybe/around/ranges), lakh/crore budgets, festival deadlines, past dates, and ambiguous numeric dates are captured as Unclear with a clarifying question, never silently Confirmed.
 - Quote gate prices must be positive numbers; clearing a price blocks R3 again. Scope check ignores excluded/missing/unclear items and flags page-count changes.
 - Oversize uploads/pastes return clean JSON errors (no stack traces). Store writes are atomic; a corrupt store file is backed up and logged loudly instead of silently wiped.
-- Regression suite: `npm test` — 63 tests (original + hard-case/workflow + quick-win regressions, auth, demo isolation, export gating).
+- Regression suite: `npm test` — 64 tests (original + hard-case/workflow + quick-win regressions, auth, demo isolation, export gating).
 
 ## Quick-win pass (2026-12-22, after the audit fixes)
 - **Approval floor:** all-Missing/effectively-empty briefs cannot be approved (server 422 + UI warning); at least one Confirmed deliverable, or two Confirmed items, is required.
@@ -81,7 +81,7 @@ Method: 5 hand-labelled sample client requests (bakery, restaurant, clinic, port
 
 | Measure | Result |
 |---|---|
-| Automated tests (`npm test`) | 63/63 passing |
+| Automated tests (`npm test`) | 64/64 passing |
 | Expected items correctly Confirmed (recall) | 15/15 (1.00) |
 | Invented deadlines/budgets/features in trap cases | 0 |
 | Confirmed items carrying verified evidence quotes | 100% |
@@ -107,4 +107,4 @@ Round 2 updated PDF: https://drive.google.com/file/d/1ze8dWWCtLODIZmFoW98y0J9Rhv
 - `server/engine/` — parse, extract/classify, evidence verifier, contradictions, questions, gate, scope creep, definition-of-done, export
 - `api/index.js` + `vercel.json` — Vercel Function entry and routing
 - `public/` — dashboard UI (`index.html`, `app.js`, `styles.css`, `animations.js`, `waves.js`, `theme.js`, vendored GSAP/Lenis)
-- `tests/run.js` — 63 rule/acceptance checks (`npm test`)
+- `tests/run.js` — 64 rule/acceptance checks (`npm test`)

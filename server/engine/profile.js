@@ -109,7 +109,7 @@ function roleQuestions(role){
 function hasMenuReadyEvidence(source){
   const t = norm(source);
   if(!t) return false;
-  if(/\b(menu\s+items?|items?\s+and\s+prices?|price\s+list|rate\s+card|prices?\s+ready|menu\s+with\s+prices?|dishes?\s+with\s+(?:prices?|amounts?))\b/i.test(t)) return true;
+  if(/\b(menu\s+items?|items?\s+and\s+prices?|price\s+list|rate\s+card|prices?\s+ready|menu\s+(?:with\s+)?prices?|dishes?\s+with\s+(?:prices?|amounts?))\b/i.test(t)) return true;
   const currencyRe = /(\brs\.?\s*\d[\d,]*|\b\d[\d,]*\s*rs\b|₹\s*\d[\d,]*|\$\s*\d[\d,]*|\b\d[\d,]*\s*(?:usd|inr|eur|gbp)\b)/ig;
   let m;
   while((m = currencyRe.exec(source))){
@@ -238,7 +238,8 @@ function stripStarterLabels(source){
   }).join('\n');
 }
 function hasAddressValue(source){
-  return hasFilledLabel(source, ['Business address', 'Address', 'Location'], v => v.trim().length >= 4);
+  if(hasFilledLabel(source, ['Business address', 'Address', 'Location'], v => v.trim().length >= 4)) return true;
+  return /\baddress\s+[A-Za-z0-9][^,.;\n]{3,}/i.test(stripStarterLabels(source));
 }
 function hasSocialValue(source){
   if (hasFilledLabel(source, ['Social links', 'Social media links', 'Instagram', 'Facebook'], v => /(@[a-z0-9._-]+|https?:\/\/|www\.|[a-z0-9-]+\.(?:com|in|org|net)\S*)/i.test(v))) return true;

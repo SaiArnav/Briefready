@@ -106,7 +106,7 @@ function isHedgeUse(h, before, after, between, direction){
   const hl = h.toLowerCase();
   // "about/around/roughly/approximately/approx" are hedge only when indicating quantity (e.g. "about 5 pages", "around $500").
   // Avoid false positive when "about" is a page name in a list.
-  if (['about','around','roughly','approximately','approx'].includes(hl)) {
+  if (['about','around','roughly','ke aas paas','aas paas','approximately','approx'].includes(hl)) {
     const ctx = (between + ' ' + (direction==='before' ? after : before)).toLowerCase();
     if (!/(\d|rs\.?|usd|inr|eur|gbp|pages?|screens?|days?|weeks?|months?|[$???])/i.test(ctx)) return false;
   }
@@ -488,7 +488,7 @@ function detectBudget(text){
     if(q && q.index < idx){ val = text.slice(q.index, idx + val.length).trim(); idx = q.index; }
     out.push({value:val, quote:exactQuote(text, idx, val.length), idx, kind:q?'uncertain':'amount'});
   }
-  const amountBudgetRe=/\b(around|approx\w*|roughly|maybe|up to|maximum|max)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:rupees\s+)?budget\b/ig;
+  const amountBudgetRe=/\b(around|approx\w*|roughly|maybe|up to|maximum|max|ke aas paas|aas paas)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:rupees\s+)?budget\b/ig;
   while((rm=amountBudgetRe.exec(text))){
     if(out.some(o=>Math.abs(o.idx-rm.index)<12)) continue;
     out.push({value:rm[0].trim(), quote:exactQuote(text,rm.index,rm[0].length), idx:rm.index, kind:rm[1]?'uncertain':'amount'});
@@ -542,7 +542,7 @@ function detectDeadline(text){
     {re:/\b(next\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
     {re:/\b(this\s+(?:week|month))\b/ig, kind:'vague'},
     {re:/\b(tomorrow|day after tomorrow)\b/ig, kind:'vague'},
-    {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
+    {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can|no hurry|jaldi nahi)\b/ig, kind:'vague'},
     {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
     {re:/\b([a-z]+(?:\s+[a-z]+)?)\s+(?:se pehle|tak)\b/ig, kind:'vague'},
     {re:/\b(?:by|before)\s+(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+end)?\b|\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+end\b/ig, kind:'vague'},
@@ -592,6 +592,7 @@ function detectContentResponsibility(text){
     {re:/\b((?:we|i|client|you|developer|designer|team|they)\s+(?:will|can|shall)?\s*(?:provide|supply|give|handle|write|create|do|take|decide)\s+(?:all\s+|the\s+)?(?:content|copy|images|photos|text|logo|prices?))\b/ig, who:'stated'},
     {re:/\b(content|copy|images|photos)\s+(?:will be\s+)?(?:provided|supplied|handled)\s+by\s+([a-zA-Z ]{2,30})\b/ig, who:'stated'},
     {re:/\b(?:need help with|you will handle|please handle|handle the)\s+(?:the\s+)?(content|copy|images|photos)\b/ig, who:'stated'},
+    {re:/\b((?:content|photos|images|text)\s+(?:hum|ham|we|i)\s+(?:denge|de denge|provide karenge))\b/ig, who:'stated'},
     {re:/\b((?:sister|brother|wife|husband|client|he|she|they|we|i)\s+will give\s+(?:all\s+)?(?:content|photos|images|text))\b/ig, who:'stated'},
     {re:/\b((?:photos|images|content|logo)\s+we have|we have\s+(?:the\s+)?(?:photos|images|content|logo))\b/ig, who:'stated'},
     {re:/\b((?:he|she|they|client|we|i)\s+will provide\s+(?:\d+\s+)?(?:edited\s+)?(?:photos|images|content))\b/ig, who:'stated'}
@@ -818,7 +819,9 @@ function extractAndClassify(sourceText){
 
   // Deliverables
   const dels = detectDeliverable(text);
+  let deliverableSeen=false;
   for(const d of dels){
+    if(!d.negated && !d.existingAsset){ if(deliverableSeen) continue; deliverableSeen=true; }
     if(d.negated){
       pushUnique(items, makeItem({
         category:'constraint', label:d.type, value:`Excluded: ${d.type}`,
@@ -929,7 +932,7 @@ function extractAndClassify(sourceText){
       if(hasAmount && (b.kind==='missing'||b.kind==='vague')) continue; // never Confirmed+Missing for same slot
       const proj = projectAt(prep.projectStarts, b.idx);
       const projNote = proj ? ` (Project ${proj})` : '';
-      if(b.kind==='amount' && (isHedgedNear(text, b.idx, b.value.length, 5) || /\b(around|approx\w*|roughly|maybe|up to|maximum|max)\b/i.test(b.value))){
+      if(b.kind==='amount' && ((isHedgedNear(text, b.idx, b.value.length, 5) || /ke aas paas|aas paas/i.test(text.slice(b.idx, b.idx+b.value.length+20))) || /\b(around|approx\w*|roughly|maybe|up to|maximum|max|ke aas paas|aas paas)\b/i.test(b.value))){
         pushUnique(items, makeItem({
           category:'budget', label:'Budget', value:b.value, status:'Unclear',
           reason:'Budget amount is hedged/approximate (maybe/around/approx) — confirm exact budget.'+projNote, quote:b.quote, sourceText:text, idx:b.idx

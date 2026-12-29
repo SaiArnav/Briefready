@@ -773,5 +773,15 @@ total++; pass += test('Hinglish/month deadlines, online presence, enquiry forms,
   const g=analyze('Gym website, no app, no payment',{role:'freelancer',domain:'general'});
   assert(g.items.filter(i=>/Excluded/.test(i.value)).length>=2,'excluded values');
 });
+total++; pass += test('Ke aas paas budget, hum denge content, no hurry, checklist ticks', () => {
+  assert(analyze('Website budget 15k ke aas paas',{role:'freelancer',domain:'general'}).items.find(i=>i.category==='budget').status==='Unclear','aas paas');
+  assert(analyze('Website, content hum denge',{role:'freelancer',domain:'general'}).items.some(i=>i.label==='Content responsibility'&&i.status==='Confirmed'),'hum denge');
+  assert(analyze('NGO website, no hurry',{role:'freelancer',domain:'general'}).items.some(i=>i.category==='date'&&i.status==='Unclear'),'no hurry');
+  const full=analyze('Bakery website 5 pages, domain bakery.in, address MG Road Hyderabad, phone 9876543210, logo ready, photos ready, booking, menu prices',{role:'freelancer',domain:'general'});
+  assert(full.profile.giveUs.filter(g=>g.present).length>=8,'full ticks '+full.profile.giveUs.map(g=>g.label+':'+g.present));
+  assert(full.items.filter(i=>i.category==='deliverable').length===1,'single deliverable');
+  const starter=analyze('Domain name: \nBusiness address: \nPhone: ',{role:'freelancer',domain:'general'});
+  assert(starter.profile.giveUs.every(g=>!g.present),'starter labels tick nothing');
+});
 console.log(`\n${pass}/${total} tests passed`);
 process.exit(pass===total ? 0 : 1);
