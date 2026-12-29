@@ -760,5 +760,18 @@ total++; pass += test('Clinic opening deliverable Unclear, delivery area, season
   const c = analyze('Website before wedding season starts, budget 50000', {role:'freelancer',domain:'general'});
   assert(c.items.some(i=>i.category==='date' && i.status==='Unclear'), 'season deadline unclear');
 });
+total++; pass += test('Hinglish/month deadlines, online presence, enquiry forms, festival never confirmed', () => {
+  const dl = t => analyze(t,{role:'freelancer',domain:'general'}).items.find(i=>i.category==='date');
+  for (const t of ['Website diwali se pehle chahiye','Website admission season se pehle','Website Christmas se pehle','Website Friday tak','Need website by June','Website by March end','Website next month start','Website 2 weeks me ho jayega?','Website launch before Dhanteras'])
+    assert(dl(t) && dl(t).status==='Unclear', t);
+  const a=analyze('Parents should see fees, photos, enquire online. Sister will give all content',{role:'freelancer',domain:'general'});
+  assert(a.items.some(i=>i.category==='deliverable'&&i.status==='Unclear') && a.items.some(i=>i.label==='Content responsibility'&&i.status==='Confirmed'),'playschool');
+  assert(analyze('Just online presence, address, phone, brands',{role:'freelancer',domain:'general'}).items.some(i=>i.category==='deliverable'&&i.status==='Unclear'),'online presence');
+  const f=analyze('School website, enquiry form, fees enquiry, booking enquiry, free trial form, custom cake form, volunteer form',{role:'freelancer',domain:'general'});
+  for (const l of ['Enquiry form','Fees enquiry','Booking enquiry','Free trial form','Custom cake form','Volunteer form'])
+    assert(f.items.some(i=>i.label===l&&i.status==='Confirmed'),l);
+  const g=analyze('Gym website, no app, no payment',{role:'freelancer',domain:'general'});
+  assert(g.items.filter(i=>/Excluded/.test(i.value)).length>=2,'excluded values');
+});
 console.log(`\n${pass}/${total} tests passed`);
 process.exit(pass===total ? 0 : 1);

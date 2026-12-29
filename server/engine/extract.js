@@ -309,6 +309,13 @@ const FEATURE_DEFS = [
   {key:'online payment', label:'Online payments', category:'feature'},
   {key:'payments', label:'Payments', category:'feature'},
   {key:'payment', label:'Payment', category:'feature'},
+  {key:'enquiry form', label:'Enquiry form', category:'feature'},
+  {key:'fees enquiry', label:'Fees enquiry', category:'feature'},
+  {key:'booking enquiry', label:'Booking enquiry', category:'feature'},
+  {key:'volunteer form', label:'Volunteer form', category:'feature'},
+  {key:'free trial form', label:'Free trial form', category:'feature'},
+  {key:'custom cake form', label:'Custom cake form', category:'feature'},
+  {key:'enquire online', label:'Online enquiry', category:'feature'},
   {key:'book session', label:'Booking', category:'feature'},
   {key:'book appointment', label:'Booking', category:'feature'},
   {key:'book online', label:'Booking', category:'feature'},
@@ -537,6 +544,9 @@ function detectDeadline(text){
     {re:/\b(tomorrow|day after tomorrow)\b/ig, kind:'vague'},
     {re:/\b(asap|as soon as possible|soon|urgent|urgently|whenever possible|when you can)\b/ig, kind:'vague'},
     {re:/\b(end of (?:this|next)\s+(?:week|month|quarter|year))\b/ig, kind:'vague'},
+    {re:/\b([a-z]+(?:\s+[a-z]+)?)\s+(?:se pehle|tak)\b/ig, kind:'vague'},
+    {re:/\b(?:by|before)\s+(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+end)?\b|\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+end\b/ig, kind:'vague'},
+    {re:/\b\d+\s+(?:weeks?|days?|months?)\s+me\b/ig, kind:'vague'},
     {re:/\b(?:before|by)\s+(?:the\s+)?(wedding season|festive season|summer|winter|monsoon|season)(?:\s+starts?)?\b/ig, kind:'vague'},
     {re:/\b(?:by|before|on|launch on)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/ig, kind:'vague'},
     {re:/\b(?:launch|deadline|ready|by|before|on)\s+(?:on\s+)?(akshaya tritiya|ugadi|gudi padwa|ram navami|mahashivratri|bakrid|muharram|guru nanak jayanti|buddha purnima|rath yatra|teej|chhath|bhai dooj|dhanteras)\b/ig, kind:'vague'},
@@ -582,6 +592,7 @@ function detectContentResponsibility(text){
     {re:/\b((?:we|i|client|you|developer|designer|team|they)\s+(?:will|can|shall)?\s*(?:provide|supply|give|handle|write|create|do|take|decide)\s+(?:all\s+|the\s+)?(?:content|copy|images|photos|text|logo|prices?))\b/ig, who:'stated'},
     {re:/\b(content|copy|images|photos)\s+(?:will be\s+)?(?:provided|supplied|handled)\s+by\s+([a-zA-Z ]{2,30})\b/ig, who:'stated'},
     {re:/\b(?:need help with|you will handle|please handle|handle the)\s+(?:the\s+)?(content|copy|images|photos)\b/ig, who:'stated'},
+    {re:/\b((?:sister|brother|wife|husband|client|he|she|they|we|i)\s+will give\s+(?:all\s+)?(?:content|photos|images|text))\b/ig, who:'stated'},
     {re:/\b((?:photos|images|content|logo)\s+we have|we have\s+(?:the\s+)?(?:photos|images|content|logo))\b/ig, who:'stated'},
     {re:/\b((?:he|she|they|client|we|i)\s+will provide\s+(?:\d+\s+)?(?:edited\s+)?(?:photos|images|content))\b/ig, who:'stated'}
   ];
@@ -724,7 +735,7 @@ function projectAt(projectStarts, idx){
 }
 function deadlineUncertainty(value){
   const v=String(value||'');
-  if(/\b(wedding season|festive season|summer|winter|monsoon|season)\b/i.test(v)) return 'Season timing needs an exact calendar date.';
+  if(/\b(wedding season|festive season|summer|winter|monsoon|season|diwali|dhanteras|christmas|eid|holi|ugadi|sankranti|akshaya tritiya|ram navami|pongal|onam|navratri|dussehra)\b/i.test(v)) return 'Season timing needs an exact calendar date.';
   if(/\b(not decided|undecided|to be decided|not fixed|tbd)\b/i.test(v)) return 'Deadline not decided yet — confirm an exact calendar date.';
   if(/\b(yesterday|last week|last month)\b/i.test(v)) return 'Deadline wording refers to the past — confirm a real future date.';
   if(/\b\d{1,2}\s*[-\u2013]\s*\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(v)) return 'Deadline given as a date range — confirm the exact date.';
@@ -833,6 +844,7 @@ function extractAndClassify(sourceText){
     }));
   }
 
+  if(!dels.length && /\b(online presence|enquire online|see fees|parents should see)\b/i.test(text)){const m=text.match(/\b(online presence|enquire online|see fees|parents should see)[^.!?,;]*/i);pushUnique(items,makeItem({category:'deliverable',label:'Deliverable',value:'Website (to confirm)',status:'Unclear',reason:'Online presence/action mentioned, deliverable not stated explicitly.',quote:m[0],sourceText:text,idx:m.index}));}
   if(!dels.length && /\b(opening|starting|launching)\s+(?:a|an|our|my)\s+[^.!?,;]{0,40}\b(clinic|shop|store|salon|gym|restaurant|bakery|cafe|school|coaching|centre|center|institute|studio)\b/i.test(text) && /\b(book|booking|appointment|order|menu|website|online|admission|fees|form|gallery)\b/i.test(text)){
     const m=text.match(/\b(opening|starting|launching)\s+(?:a|an|our|my)\s+[^.!?,;]{0,40}/i);
     pushUnique(items, makeItem({category:'deliverable',label:'Deliverable',value:'Website (to confirm)',status:'Unclear',reason:'Business opening with online need mentioned, but deliverable not stated explicitly — confirm website/app.',quote:m[0],sourceText:text,idx:m.index}));
